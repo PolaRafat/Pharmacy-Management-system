@@ -1,0 +1,55 @@
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:net';
+import { readFileSync } from 'node:fs';
+import { randomBytes, scryptSync } from 'node:crypto';
+import assert from 'node:assert/strict';
+const project=fileURLToPath(new URL('../../', import.meta.url));
+const httpPort=await new Promise((resolve,reject)=>{
+  const socket=createServer();
+  socket.once('error',reject);
+  socket.listen(0,'127.0.0.1',()=>{const {port}=socket.address();socket.close(()=>resolve(port));});
+});
+const db = await PGlite.create();
+for(const file of ['schema.sql','seed.sql']) await db.exec(readFileSync(`${project}/db/${file}`,'utf8'));
+const password=randomBytes(16).toString('hex'); const salt=randomBytes(16).toString('hex');
+const hash=`scrypt$${salt}$${scryptSync(password,salt,64).toString('hex')}`;
+await db.query("insert into pharmacy.users(name,email,role,password_hash) values ('QA pharmacist','qa@example.test','Pharmacist',$1),('QA Inventory','inventory@example.test','Inventory',$1),('QA Owner','owner@example.test','Owner',$1)",[hash]);
+const server = new PGLiteSocketServer({db,maxConnections:8,port:0,host:'127.0.0.1'}); await server.start();
+const child=spawn(process.execPath,['node_modules/next/dist/bin/next','dev','--webpack','--hostname','127.0.0.1','--port',String(httpPort)],{cwd:project,env:{...process.env,DATABASE_URL:`postgres://postgres@${server.getServerConn()}/postgres`,NEXT_TELEMETRY_DISABLED:'1'},stdio:['ignore','ignore','pipe']});
+child.stderr.on('data',data=>process.stderr.write(data));
+const host=`http://127.0.0.1:${httpPort}`;
+const http=(path, method='GET', body, cookie) => fetch(host+path,{method,headers:{'content-type':'application/json',...(cookie ? {cookie} : {})},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(13000)});
+try {
+ for(let i=0;i<50;i++){ if(await http('/api/auth/me').then(r=>r.ok).catch(()=>false))break; await new Promise(r=>setTimeout(r,200)); }
+ const login=async(email)=>{const res=await http('/api/admin/login','POST',{email,password});assert.equal(res.status,200);return res.headers.get('set-cookie').split(';')[0];};
+ const pharmacist=await login('qa@example.test');
+ const inventory=await login('inventory@example.test');
+ assert.equal((await http('/api/admin/sales','POST',{items:[{id:'m01',qty:1}]},inventory)).status,403);
+ const stock=async()=> (await db.query("select qty from pharmacy.medicines where id='m01'")).rows[0].qty;
+ assert.equal(await stock(),120);
+ const res=await http('/api/admin/sales','POST',{items:[{id:'m01',qty:1},{id:'m01',qty:1}],payment:'Card',discountPct:10},pharmacist); assert.equal(res.status,201);
+ const {invoice}=await res.json(); assert.deepEqual([invoice.subtotal,invoice.discount,invoice.vat,invoice.total],[156,15.6,19.66,160.06]); assert.equal(await stock(),118);
+ const create=await http('/api/admin/medicines','POST',{name:'Inventory QA',qty:6,min:2,buy:6,sell:9},pharmacist);assert.equal(create.status,201);
+ const {id}=await create.json();
+ const edit=await http(`/api/admin/medicines?id=${id}`,'PATCH',{name:'Inventory QA edited',qty:5,min:2,sell:99},inventory);assert.equal(edit.status,200);
+ const record=(await db.query('select name, qty, sell::float from pharmacy.medicines where id=$1',[id])).rows[0];
+ assert.deepEqual(record,{name:'Inventory QA edited',qty:5,sell:0});
+ const purchase=await http('/api/admin/purchases','POST',{items:[{id:'m01',qty:3}], supplierId:'s01', receive:true},inventory);
+ assert.equal(purchase.status,201);
+ assert.equal((await purchase.json()).purchase.total,135);
+ assert.equal(await stock(),121);
+ assert.equal((await db.query("select balance::float from pharmacy.suppliers where id='s01'")).rows[0].balance,135);
+ const nextPassword=randomBytes(16).toString('hex');
+ const accountChange={email:'owner-new@example.test',current:password,next:nextPassword};
+ assert.equal((await http('/api/admin/change-password','POST',accountChange,pharmacist)).status,403);
+ const ownerSession=await login('owner@example.test');
+ const other=await login('owner@example.test');
+ assert.equal((await http('/api/admin/change-password','POST',accountChange,ownerSession)).status,200);
+ assert.equal((await http('/api/admin/orders','GET',undefined,other)).status,401);
+ const newLogin=await http('/api/admin/login','POST',{email:accountChange.email,password:nextPassword});
+ assert.equal(newLogin.status,200);
+ console.log(JSON.stringify({posStatus:res.status,invoice,stockBefore:120,stockAfter:118,inventoryRecord:record,inventoryRoleCannotSell:true,nonOwnerCannotSetPrices:true,purchaseReceivedAndStockRaised:true,ownerAccountChangeAndSessionRevocation:true}));
+} finally { child.kill('SIGTERM'); await new Promise(r=>setTimeout(r,750)); await server.stop(); await db.close(); }

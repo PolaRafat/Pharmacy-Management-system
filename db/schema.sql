@@ -1,0 +1,268 @@
+-- Pharmacy demo: PostgreSQL schema
+-- Run against an empty development database.
+
+create schema if not exists pharmacy;
+
+create sequence if not exists pharmacy.activity_id_seq;
+create sequence if not exists pharmacy.customer_phone_codes_id_seq;
+create sequence if not exists pharmacy.invoice_items_id_seq;
+create sequence if not exists pharmacy.login_attempts_id_seq;
+create sequence if not exists pharmacy.order_items_id_seq;
+create sequence if not exists pharmacy.purchase_items_id_seq;
+create sequence if not exists pharmacy.users_id_seq;
+create sequence if not exists pharmacy.invoice_no_seq start with 1001;
+create sequence if not exists pharmacy.order_no_seq start with 1001;
+
+create table pharmacy.activity (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  created_at timestamp with time zone default now() not null,
+  kind text not null,
+  text_en text not null,
+  text_ar text not null
+);
+
+create table pharmacy.categories (
+  id text not null,
+  name_en text not null,
+  name_ar text not null
+);
+
+create table pharmacy.customer_addresses (
+  id text not null,
+  customer_id text not null,
+  label text,
+  line1 text not null,
+  area text,
+  city text,
+  phone text,
+  notes text,
+  is_default boolean default false not null,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.customer_phone_codes (
+  id bigint default nextval('pharmacy.customer_phone_codes_id_seq'::regclass) not null,
+  phone text not null,
+  code_hash text not null,
+  expires_at timestamp with time zone not null,
+  used_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.customer_sessions (
+  id text not null,
+  customer_id text not null,
+  created_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone not null
+);
+
+create table pharmacy.customers (
+  id text not null,
+  name text not null,
+  phone text,
+  email text,
+  notes text,
+  created_at timestamp with time zone default now() not null,
+  name_ar text,
+  password_hash text,
+  phone_verified boolean default false not null,
+  verified_at timestamp with time zone,
+  origin text default 'pharmacy'::text not null,
+  phone_hash text
+);
+
+create table pharmacy.invoice_items (
+  id bigint default nextval('pharmacy.invoice_items_id_seq'::regclass) not null,
+  invoice_id text not null,
+  medicine_id text,
+  name text not null,
+  qty integer not null,
+  price numeric(12,2) not null,
+  line_total numeric(12,2) not null
+);
+
+create table pharmacy.invoices (
+  id text not null,
+  no text not null,
+  customer_id text,
+  user_id integer,
+  created_at timestamp with time zone default now() not null,
+  payment text default 'Cash'::text not null,
+  status text default 'Paid'::text not null,
+  subtotal numeric(12,2) default 0 not null,
+  discount numeric(12,2) default 0 not null,
+  vat numeric(12,2) default 0 not null,
+  total numeric(12,2) default 0 not null
+);
+
+create table pharmacy.login_attempts (
+  id bigint default nextval('pharmacy.login_attempts_id_seq'::regclass) not null,
+  kind text not null,
+  key text not null,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.medicines (
+  id text not null,
+  name text not null,
+  generic text,
+  cat text,
+  barcode text,
+  sku text,
+  buy numeric(12,2) default 0 not null,
+  sell numeric(12,2) default 0 not null,
+  qty integer default 0 not null,
+  min integer default 0 not null,
+  expiry date,
+  mfr text,
+  form text,
+  active boolean default true not null,
+  updated_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.order_items (
+  id bigint default nextval('pharmacy.order_items_id_seq'::regclass) not null,
+  order_id text not null,
+  product_id text,
+  medicine_id text,
+  name text not null,
+  price numeric(12,2) not null,
+  qty integer not null,
+  line_total numeric(12,2) not null
+);
+
+create table pharmacy.orders (
+  id text not null,
+  no text not null,
+  customer_id text,
+  customer_name text,
+  phone text,
+  address_line text,
+  address_area text,
+  address_city text,
+  note text,
+  subtotal numeric(12,2) default 0 not null,
+  delivery_fee numeric(12,2) default 0 not null,
+  total numeric(12,2) default 0 not null,
+  payment text default 'cod'::text not null,
+  status text default 'new'::text not null,
+  stock_moved boolean default false not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.purchase_items (
+  id bigint default nextval('pharmacy.purchase_items_id_seq'::regclass) not null,
+  purchase_id text not null,
+  medicine_id text,
+  name text not null,
+  qty integer not null,
+  cost numeric(12,2) not null
+);
+
+create table pharmacy.purchases (
+  id text not null,
+  no text not null,
+  supplier_id text,
+  created_at date default CURRENT_DATE not null,
+  expected date,
+  status text default 'Pending'::text not null,
+  total numeric(12,2) default 0 not null,
+  paid numeric(12,2) default 0 not null
+);
+
+create table pharmacy.sessions (
+  id text not null,
+  user_id integer not null,
+  created_at timestamp with time zone default now() not null,
+  expires_at timestamp with time zone not null
+);
+
+create table pharmacy.settings (
+  key text not null,
+  value jsonb not null
+);
+
+create table pharmacy.store_products (
+  id text not null,
+  medicine_id text,
+  name_ar text not null,
+  brand text,
+  size text,
+  cat text,
+  price numeric(12,2) not null,
+  tags text,
+  active boolean default true not null
+);
+
+create table pharmacy.suppliers (
+  id text not null,
+  name text not null,
+  contact text,
+  phone text,
+  email text,
+  address text,
+  terms text,
+  balance numeric(12,2) default 0 not null,
+  last_order date
+);
+
+create table pharmacy.users (
+  id integer default nextval('pharmacy.users_id_seq'::regclass) not null,
+  name text not null,
+  email text not null,
+  role text default 'Pharmacist'::text not null,
+  password_hash text not null,
+  active boolean default true not null,
+  created_at timestamp with time zone default now() not null,
+  name_ar text
+);
+
+alter table pharmacy.activity add constraint activity_pkey PRIMARY KEY (id);
+alter table pharmacy.categories add constraint categories_pkey PRIMARY KEY (id);
+alter table pharmacy.customer_addresses add constraint customer_addresses_pkey PRIMARY KEY (id);
+alter table pharmacy.customer_phone_codes add constraint customer_phone_codes_pkey PRIMARY KEY (id);
+alter table pharmacy.customer_sessions add constraint customer_sessions_pkey PRIMARY KEY (id);
+alter table pharmacy.customers add constraint customers_pkey PRIMARY KEY (id);
+alter table pharmacy.invoice_items add constraint invoice_items_pkey PRIMARY KEY (id);
+alter table pharmacy.invoices add constraint invoices_pkey PRIMARY KEY (id);
+alter table pharmacy.login_attempts add constraint login_attempts_pkey PRIMARY KEY (id);
+alter table pharmacy.medicines add constraint medicines_pkey PRIMARY KEY (id);
+alter table pharmacy.order_items add constraint order_items_pkey PRIMARY KEY (id);
+alter table pharmacy.orders add constraint orders_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_items add constraint purchase_items_pkey PRIMARY KEY (id);
+alter table pharmacy.purchases add constraint purchases_pkey PRIMARY KEY (id);
+alter table pharmacy.sessions add constraint sessions_pkey PRIMARY KEY (id);
+alter table pharmacy.settings add constraint settings_pkey PRIMARY KEY (key);
+alter table pharmacy.store_products add constraint store_products_pkey PRIMARY KEY (id);
+alter table pharmacy.suppliers add constraint suppliers_pkey PRIMARY KEY (id);
+alter table pharmacy.users add constraint users_pkey PRIMARY KEY (id);
+alter table pharmacy.invoices add constraint invoices_no_key UNIQUE (no);
+alter table pharmacy.orders add constraint orders_no_key UNIQUE (no);
+alter table pharmacy.purchases add constraint purchases_no_key UNIQUE (no);
+alter table pharmacy.users add constraint users_email_key UNIQUE (email);
+
+
+alter table pharmacy.customer_addresses add constraint customer_addresses_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES pharmacy.customers(id) ON DELETE CASCADE;
+alter table pharmacy.customer_sessions add constraint customer_sessions_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES pharmacy.customers(id) ON DELETE CASCADE;
+alter table pharmacy.invoice_items add constraint invoice_items_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pharmacy.invoices(id) ON DELETE CASCADE;
+alter table pharmacy.invoice_items add constraint invoice_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.invoices add constraint invoices_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES pharmacy.customers(id);
+alter table pharmacy.invoices add constraint invoices_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id);
+alter table pharmacy.medicines add constraint medicines_cat_fkey FOREIGN KEY (cat) REFERENCES pharmacy.categories(id);
+alter table pharmacy.order_items add constraint order_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.order_items add constraint order_items_order_id_fkey FOREIGN KEY (order_id) REFERENCES pharmacy.orders(id) ON DELETE CASCADE;
+alter table pharmacy.orders add constraint orders_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES pharmacy.customers(id);
+alter table pharmacy.purchase_items add constraint purchase_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.purchase_items add constraint purchase_items_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES pharmacy.purchases(id) ON DELETE CASCADE;
+alter table pharmacy.purchases add constraint purchases_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
+alter table pharmacy.sessions add constraint sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE CASCADE;
+alter table pharmacy.store_products add constraint store_products_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+
+create index customers_phone_hash ON pharmacy.customers USING btree (phone_hash);
+create index invoice_items_invoice_idx ON pharmacy.invoice_items USING btree (invoice_id);
+create index invoices_created_idx ON pharmacy.invoices USING btree (created_at DESC);
+create index login_attempts_lookup ON pharmacy.login_attempts USING btree (kind, key, created_at DESC);
+create index medicines_barcode_idx ON pharmacy.medicines USING btree (barcode);
+create index medicines_name_idx ON pharmacy.medicines USING btree (lower(name));
+create index orders_status_idx ON pharmacy.orders USING btree (status, created_at DESC);
