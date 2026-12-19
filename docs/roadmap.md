@@ -46,13 +46,13 @@ Today: `purchases.paid` exists but is never written; receiving adds the full tot
 
 Needed: a `supplier_payments` table allocated against purchases, a receive endpoint that accepts a subset of quantities, and a supplier statement. `purchases.received_by` and `received_at` already record who received a purchase and when.
 
-## 7. Staff management
+## 7. Staff management  _(done in Phase 4: add, edit, roles, activate/deactivate, password reset)_
 
 Today: `pharmacy.users` has role, active and password hash; the admin list is read-only. Staff are created by `db/create-demo-staff.mjs` or directly in the database.
 
 Needed: create, deactivate and re-activate endpoints with role checks, a password reset that revokes sessions, protection against deactivating the last owner or yourself, and an audit entry per change.
 
-## 8. Reporting
+## 8. Reporting  _(done in Phase 4: sales, profit and inventory reports with CSV export)_
 
 Today: the dashboard shows five counters and the sales list; the legacy admin's charts were not ported.
 

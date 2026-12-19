@@ -19,7 +19,8 @@ export type Action =
   | 'supplier.payment.create'
   | 'purchase.view'
   | 'purchase.return.create'
-  | 'purchase.receive';
+  | 'purchase.receive'
+  | 'report.view';
 
 export interface StaffUser {
   id: number;
@@ -50,6 +51,8 @@ export function can(user: Pick<StaffUser, 'role'> | null, action: Action): boole
     case 'purchase.return.create':
     case 'purchase.receive':
       return user.role === 'Pharmacist' || user.role === 'Inventory';
+    case 'report.view':
+      return user.role === 'Pharmacist';
     case 'return.view':
     case 'refund.view':
     case 'supplier.view':

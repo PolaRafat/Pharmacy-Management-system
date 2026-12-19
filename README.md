@@ -174,6 +174,39 @@ npm run test:integration      # PGlite + the real route handlers
 npm run build
 ```
 
+## Reports, staff and the supplier review
+
+### Reports
+
+`/admin?view=reports` covers sales, profit and inventory for today, this week, this month or a custom range, daily or monthly, with a CSV export on each. The maths lives in `lib/reports-rules.ts` (pure, unit tested) and the queries in `lib/reports.ts`.
+
+- Sales: revenue, invoice count, average, cash against credit, returns, refunds and net after returns, straight from the invoice rows.
+- Profit: revenue, cost of goods sold and gross profit. Cost comes from the batch each sale actually consumed, joined through the stock movement's `batch_id`, and a batch cost is never edited after the fact, so it is the historical cost rather than today's buy price. A return reverses its own cost, whatever its disposition, so returned goods leave cost of goods sold and are never counted as a purchase. Sale lines whose batch has no recorded cost are listed by invoice number and reported as unknown rather than costed at zero.
+- Inventory: units, active medicines, low stock, out of stock, near-expiry batches (90 days), expired batches and best sellers net of returns. Valuation is the remaining quantity of each batch times its recorded cost, with expired stock valued separately and never treated as sellable.
+
+A credit invoice counts as a sale in revenue and is also reported on its own, so the cash figure is never inflated. Cancelled online orders never become invoices, so they cannot reach these numbers.
+
+### Staff management
+
+`/admin?view=staff` lists employees with the activity the existing audit data can attribute to them (invoices, stock movements, returns, deliveries, refunds), and lets an owner add an employee, edit their details, change their role, stop or start the account, and set a password.
+
+Guards, all enforced in the route handlers and not by hiding buttons:
+
+- `staff.manage` is Owner-only.
+- Nobody can change their own role, and nobody can deactivate their own account.
+- The last active owner cannot be demoted or deactivated.
+- Passwords are hashed with the existing scrypt helper, never returned and never logged, and must be at least ten characters with letters and numbers.
+
+### Supplier balance review
+
+`/admin?view=supplier-review` is read-only. For each supplier it shows the stored balance, the opening ledger entry, received purchases, supplier payments, purchase returns, the balance calculated from those records, the difference and a status of Matched, Difference Found, Missing Historical Data or Needs Manual Review.
+
+The calculation is opening + received − payments − returns, the same rule the ledger uses, so a difference means the stored balance and the ledger disagree rather than two formulas disagreeing. `purchases.paid` is legacy: it is shown for reference and never counted as a payment, because counting it alongside `supplier_payments` is exactly the double count to avoid. Purchases with no line items are reported as missing historical data instead of being valued from a total alone. The endpoint has no write handler, and nothing on the page can change a balance.
+
+### Permissions added
+
+`report.view` (reports and the supplier review) is Owner and Pharmacist only. `staff.manage` keeps its existing Owner-only meaning.
+
 ## Local development
 
 Use Node.js 22 and a local PostgreSQL database. Run `npm ci`, copy `.env.example` to `.env.local`, and set `DATABASE_URL` to a new empty local database. Then:

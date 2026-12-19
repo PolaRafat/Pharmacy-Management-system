@@ -5,6 +5,10 @@ import { AdjustStock, InventoryPanel } from '@/components/admin/Inventory';
 import { CreateReturn, QuarantineDecision, REASON_LABELS, RefundActions, RefundForm } from '@/components/admin/Returns';
 import { PurchaseReturnForm, SupplierPaymentForm } from '@/components/admin/Suppliers';
 import { ReceiveDelivery } from '@/components/admin/Receiving';
+import { AddStaff, StaffActions } from '@/components/admin/Staff';
+import { inventoryReport, parseReportQuery, profitReport, salesReport } from '@/lib/reports';
+import { listStaff } from '@/lib/staff';
+import { supplierReview } from '@/lib/suppliers';
 import { getReturn, invoiceForReturn, listRefunds, listReturns } from '@/lib/returns';
 import { getPurchaseReturn, listLedger, listPayments, listPurchaseReturns, outstandingPurchases, purchaseForReturn, supplierSummary } from '@/lib/suppliers';
 import { listReceipts } from '@/lib/receiving';
@@ -20,7 +24,7 @@ import { can, type StaffUser } from '@/lib/roles';
 import { currentStaff } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'لوحة إدارة الصيدلية', robots: { index: false, follow: false } };
-const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', batches: 'الدفعات', expiry: 'الصلاحية', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', purchases: 'المشتريات', 'supplier-returns': 'مرتجعات الموردين', returns: 'المرتجعات', refunds: 'الاستردادات', reconcile: 'المطابقة', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
+const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', batches: 'الدفعات', expiry: 'الصلاحية', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', 'supplier-review': 'مراجعة أرصدة الموردين', purchases: 'المشتريات', 'supplier-returns': 'مرتجعات الموردين', returns: 'المرتجعات', refunds: 'الاستردادات', reconcile: 'المطابقة', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
 type View = keyof typeof views;
 const LEDGER_LABELS: Record<string, string> = {
   OPENING: 'رصيد افتتاحي',
@@ -105,9 +109,23 @@ async function AdminView({ view, staff, customerId, params }: {
     return <PointOfSale inventory={inventory.map((row) => ({ id: row.id, name: row.name, qty: row.sellable, min: row.min, buy: 0, sell: row.sell }))} tax={settings?.tax ?? 14} />;
   }
   if (view === 'staff') {
-    if (!can(staff, 'staff.manage')) return <p className="card p-4">القائمة دي لصاحب الحساب الإداري.</p>;
-    const people = await query<{name:string;role:string;active:boolean}>('select name, role, active from pharmacy.users order by role, id');
-    return <Table columns={['الموظف','الصلاحية','الحالة']} rows={people.map((person) => [person.name,person.role,person.active ? 'نشط' : 'موقوف'])} />;
+    if (!can(staff, 'staff.manage')) return <p className="card p-4">إدارة الموظفين متاحة لصاحب الحساب الإداري فقط.</p>;
+    const people = await listStaff();
+    const roleLabel: Record<string, string> = { Owner: 'صاحب الحساب', Pharmacist: 'صيدلي', Cashier: 'كاشير', Inventory: 'مخازن' };
+    return <div className="space-y-4">
+      <AddStaff />
+      <Table columns={['الموظف', 'الإيميل', 'الصلاحية', 'الحالة', 'نشاطه', 'آخر نشاط', '']}
+        rows={people.map((person) => [
+          <div key="n"><strong>{person.name}</strong>{person.nameAr ? <span className="block text-xs text-black/60">{person.nameAr}</span> : null}</div>,
+          <bdi dir="ltr">{person.email}</bdi>,
+          roleLabel[person.role] ?? person.role,
+          person.active ? <span className="rounded-full bg-brand-50 px-2 py-1 text-xs">نشط</span> : <span className="text-xs text-red-700">موقوف</span>,
+          <span className="text-xs text-black/60">{person.sales} فاتورة · {person.movements} حركة مخزون · {person.returns} مرتجع · {person.receipts} استلام · {person.refunds} استرداد</span>,
+          person.lastSeen ? person.lastSeen.slice(0, 10) : 'لسه مفيش نشاط',
+          <StaffActions key="a" self={person.id === staff.id} record={{ id: person.id, name: person.name, nameAr: person.nameAr, email: person.email, role: person.role, active: person.active }} />,
+        ])} />
+      <p className="text-xs text-black/60">كلمات المرور بتتخزن مشفّرة ومش بتظهر لأي حد. آخر حساب صاحب صلاحية نشط ما ينفعش يتوقف، ومحدش يقدر يغيّر صلاحيته بنفسه. النشاط بيتجمع من الفواتير وحركات المخزون والمرتجعات والاستلامات والاستردادات المسجّلة باسم الموظف.</p>
+    </div>;
   }
   if (view === 'account') return staff.role === 'Owner' ? <SignInDetails key={staff.email} email={staff.email} /> : <p className="card p-4">تغيير بيانات الدخول مش متاح للحساب التجريبي المشترك.</p>;
   if (view === 'settings') {
@@ -635,6 +653,157 @@ async function AdminView({ view, staff, customerId, params }: {
         <Table columns={['طلب الشراء', 'الصنف', 'المسجّل مستلم', 'مجموع التسليمات']} rows={receivedDrift.map((row) => [<bdi dir="ltr">{row.no}</bdi>, row.name, row.received, row.receipts])} /></section>
       <section className="space-y-2"><h3 className="font-bold">دفعات بكمية سالبة</h3>
         <Table columns={['الصنف', 'الدفعة', 'الكمية']} rows={negativeBatches.map((row) => [row.name, <bdi dir="ltr">{row.batch_number}</bdi>, row.available])} /></section>
+    </div>;
+  }
+  if (view === 'reports') {
+    if (!can(staff, 'report.view')) return <p className="card p-4">التقارير متاحة لصاحب الحساب والصيدلي.</p>;
+    const search = new URLSearchParams();
+    for (const key of ['range', 'from', 'to', 'group']) {
+      const value = params[key];
+      if (value) search.set(key, value);
+    }
+    let query;
+    try {
+      query = parseReportQuery(search);
+    } catch {
+      return <p className="card p-4">التاريخ غير صحيح. اختار فترة تانية.</p>;
+    }
+    const [sales, profit, stock] = await Promise.all([
+      salesReport(query.range, query.group),
+      profitReport(query.range, query.group),
+      inventoryReport(query.range),
+    ]);
+    const exportLink = (name: string) => {
+      const link = new URLSearchParams(search);
+      link.set('format', 'csv');
+      return `/api/admin/reports/${name}?${link.toString()}`;
+    };
+    const ranges: [string, string][] = [['today', 'اليوم'], ['week', 'الأسبوع'], ['month', 'الشهر'], ['custom', 'فترة مخصصة']];
+    return <div className="space-y-6">
+      <form method="get" action="/admin" className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <input type="hidden" name="view" value="reports" />
+        <label><span className="label">الفترة</span><select className="input" name="range" defaultValue={params.range ?? 'today'}>
+          {ranges.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label><span className="label">من</span><input className="input" type="date" dir="ltr" name="from" defaultValue={params.from ?? ''} /></label>
+        <label><span className="label">إلى</span><input className="input" type="date" dir="ltr" name="to" defaultValue={params.to ?? ''} /></label>
+        <label><span className="label">التجميع</span><select className="input" name="group" defaultValue={params.group ?? query.group}>
+          <option value="day">يومي</option><option value="month">شهري</option>
+        </select></label>
+        <div className="flex items-end"><button className="btn-primary w-full">اعرض</button></div>
+      </form>
+      <p className="text-sm text-black/60">الفترة: {sales.range.from} → {sales.range.to}</p>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">المبيعات</h3>
+          <a className="btn-ghost" href={exportLink('sales')}>تصدير CSV</a>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {([['إجمالي المبيعات', money(sales.totals.revenue)], ['عدد الفواتير', sales.totals.count],
+            ['متوسط الفاتورة', money(sales.totals.average)], ['صافي بعد المرتجعات', money(sales.totals.net)],
+            ['كاش', money(sales.totals.cash)], ['آجل', money(sales.totals.credit)],
+            ['مرتجعات', money(sales.totals.returned)], ['مبالغ اتردّت', money(sales.totals.refunded)]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-lg">{value}</strong></div>)}
+        </div>
+        <Table columns={['الفترة', 'المبيعات', 'الفواتير', 'كاش', 'آجل', 'مرتجعات', 'استردادات', 'الصافي', 'المتوسط']}
+          rows={sales.rows.map((row) => [row.bucket, money(row.revenue), row.count, money(row.cash), money(row.credit),
+            money(row.returned), money(row.refunded), money(row.net), money(row.average)])} />
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">الأرباح</h3>
+          <a className="btn-ghost" href={exportLink('profit')}>تصدير CSV</a>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {([['صافي المبيعات', money(profit.totals.revenue)], ['تكلفة البضاعة', money(profit.totals.cost)],
+            ['الربح الإجمالي', money(profit.totals.profit)], ['الهامش', `${profit.totals.margin}%`]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-lg">{value}</strong></div>)}
+        </div>
+        <Table columns={['الفترة', 'المبيعات', 'المرتجعات', 'صافي المبيعات', 'التكلفة', 'الربح', 'الهامش %', 'بتكلفة غير معروفة']}
+          rows={profit.rows.map((row) => [row.bucket, money(row.revenue), money(row.returned), money(row.revenue - row.returned),
+            money(row.cost), <span className={row.profit < 0 ? 'font-bold text-red-700' : 'font-bold text-green-700'}>{money(row.profit)}</span>,
+            row.margin, row.unknownCost || '—'])} />
+        <p className="text-xs text-black/60">التكلفة بتتحسب من سعر الدفعة اللي خرجت منها البيعة فعلًا، والمرتجع بيرجّع تكلفته. البنود اللي دفعتها من غير سعر مسجّل مش بتتحسب بتكلفة صفر، وبتظهر هنا لوحدها.</p>
+        {profit.unknownInvoices.length > 0 && <div className="card p-4 text-sm">
+          <p className="font-semibold text-amber-800">فواتير فيها بنود بتكلفة غير معروفة ({profit.totals.unknownCost})</p>
+          <p className="mt-1 text-xs text-black/60">{profit.unknownInvoices.map((invoice) => `${invoice.no} (${invoice.day})`).join(' · ')}</p>
+        </div>}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-bold">المخزون</h3>
+          <a className="btn-ghost" href={exportLink('inventory')}>تصدير CSV</a>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {([['قيمة المخزون الصالح', money(stock.valuation.sellable)], ['قيمة المنتهي', money(stock.valuation.expired)],
+            ['إجمالي الوحدات', stock.totalUnits], ['الأصناف النشطة', stock.activeMedicines],
+            ['تحت الحد الأدنى', stock.lowStock.length], ['خلصت', stock.outOfStock.length],
+            ['دفعات قرب الانتهاء', stock.nearExpiry.length], ['دفعات منتهية', stock.expired.length]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-lg">{value}</strong></div>)}
+        </div>
+        <h4 className="font-bold">الأكثر مبيعًا</h4>
+        <Table columns={['الصنف', 'اتباع', 'اترجّع', 'الصافي', 'قيمة المبيعات']}
+          rows={stock.bestSellers.map((row) => [row.name, row.sold, row.returned, row.net, money(row.revenue)])} />
+        <h4 className="font-bold">أصناف تحت الحد الأدنى</h4>
+        <Table columns={['الصنف', 'المخزون', 'الحد الأدنى']} rows={stock.lowStock.map((row) => [row.name, row.qty, row.min])} />
+        <h4 className="font-bold">أصناف خلصت</h4>
+        <Table columns={['الصنف']} rows={stock.outOfStock.map((row) => [row.name])} />
+        <h4 className="font-bold">دفعات قرب الانتهاء (٩٠ يوم)</h4>
+        <Table columns={['الصنف', 'الدفعة', 'الصلاحية', 'باقي أيام', 'الكمية']}
+          rows={stock.nearExpiry.map((row) => [row.name, <bdi dir="ltr">{row.batchNumber}</bdi>, row.expiryDate, row.daysLeft, row.quantity])} />
+        <h4 className="font-bold text-red-800">دفعات منتهية</h4>
+        <Table columns={['الصنف', 'الدفعة', 'الصلاحية', 'منتهية منذ', 'الكمية']}
+          rows={stock.expired.map((row) => [row.name, <bdi dir="ltr">{row.batchNumber}</bdi>, row.expiryDate, Math.abs(row.daysLeft), row.quantity])} />
+        <p className="text-xs text-black/60">التقييم من الكميات المتبقية في كل دفعة مضروبة في تكلفتها المسجّلة، والمنتهي بيتقيّم لوحده ومش بيتحسب مخزون قابل للبيع. دفعات بتكلفة صفر: {stock.valuation.unknownCostBatches}.</p>
+      </section>
+    </div>;
+  }
+  if (view === 'supplier-review') {
+    const rows = await supplierReview();
+    const statusStyle: Record<string, string> = {
+      Matched: 'bg-green-50 text-green-800',
+      'Difference Found': 'bg-red-50 text-red-800',
+      'Missing Historical Data': 'bg-amber-50 text-amber-900',
+      'Needs Manual Review': 'bg-amber-50 text-amber-900',
+    };
+    const statusLabel: Record<string, string> = {
+      Matched: 'مطابق',
+      'Difference Found': 'فيه فرق',
+      'Missing Historical Data': 'بيانات تاريخية ناقصة',
+      'Needs Manual Review': 'محتاج مراجعة يدوية',
+    };
+    const totals = rows.reduce((sum, row) => ({
+      stored: sum.stored + row.stored, calculated: sum.calculated + row.calculated, difference: sum.difference + row.difference,
+    }), { stored: 0, calculated: 0, difference: 0 });
+    return <div className="space-y-4">
+      <p className="card p-4 text-sm">الصفحة دي للعرض بس. بتحسب رصيد كل مورد من السجل (رصيد افتتاحي + مشتريات مستلمة − دفعات − مرتجعات) وتقارنه بالرصيد المسجّل، ومش بتعدّل أي رصيد.</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {([['إجمالي الأرصدة المسجّلة', money(totals.stored)], ['الإجمالي المحسوب من السجل', money(totals.calculated)], ['إجمالي الفرق', money(totals.difference)]] as [string, React.ReactNode][]).map(([label, value]) =>
+          <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-lg">{value}</strong></div>)}
+      </div>
+      <div className="card overflow-x-auto"><table className="w-full text-right text-sm">
+        <thead className="border-b bg-brand-50"><tr>
+          {['المورد', 'الرصيد المسجّل', 'افتتاحي', 'مشتريات مستلمة', 'دفعات', 'مرتجعات', 'المحسوب', 'الفرق', 'الحالة'].map((column) =>
+            <th scope="col" className="whitespace-nowrap px-3 py-3" key={column}>{column}</th>)}
+        </tr></thead>
+        <tbody className="divide-y">{rows.map((row) => <tr key={row.id}>
+          <td className="px-3 py-3 align-top"><Link className="font-semibold text-brand-800 underline" href={`/admin?view=suppliers&supplier=${encodeURIComponent(row.id)}`}>{row.name}</Link>
+            {row.legacyPaid > 0 && <span className="block text-xs text-black/60">مسجّل قديمًا كمدفوع: {money(row.legacyPaid)}</span>}
+            {row.note && <span className="mt-1 block text-xs text-black/60">{row.note}</span>}</td>
+          <td className="px-3 py-3 align-top">{money(row.stored)}</td>
+          <td className="px-3 py-3 align-top">{money(row.opening)}</td>
+          <td className="px-3 py-3 align-top">{money(row.received)}</td>
+          <td className="px-3 py-3 align-top">{money(row.payments)}</td>
+          <td className="px-3 py-3 align-top">{money(row.returns)}</td>
+          <td className="px-3 py-3 align-top">{money(row.calculated)}</td>
+          <td className="px-3 py-3 align-top"><span className={Math.abs(row.difference) > 0.005 ? 'font-bold text-red-700' : 'text-green-700'}>{money(row.difference)}</span></td>
+          <td className="px-3 py-3 align-top"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs ${statusStyle[row.status] ?? ''}`}>{statusLabel[row.status] ?? row.status}</span></td>
+        </tr>)}</tbody>
+      </table></div>
+      <p className="text-xs text-black/60">الحساب بيستخدم نفس قاعدة السجل، فالفرق معناه إن الرصيد المسجّل والسجل مش متفقين، مش إن فيه معادلتين. المبالغ المسجّلة في purchases.paid حقل قديم وبتتعرض للعلم بس ومش بتُحتسب كدفعة، لأن بعض الأرصدة اتبنت وهي متضمنة بالفعل. الطلبات اللي من غير بنود بتظهر كـ«بيانات تاريخية ناقصة» لأن قيمتها مش قابلة للتأكيد من السجلات.</p>
     </div>;
   }
   if (view === 'sales') {

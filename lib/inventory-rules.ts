@@ -41,7 +41,10 @@ export type InventoryErrorCode =
   | 'conflict'
   | 'nothing_refundable'
   | 'insufficient_stock'
-  | 'duplicate_movement';
+  | 'duplicate_movement'
+  | 'bad_fields'
+  | 'bad_password'
+  | 'forbidden';
 
 export interface Shortage {
   id: string;
@@ -66,6 +69,8 @@ export class InventoryError extends Error {
 export function inventoryFailure(error: unknown): { error: string; status: number; extra?: Record<string, unknown> } | null {
   if (!(error instanceof InventoryError)) return null;
   switch (error.code) {
+    case 'bad_fields':
+    case 'bad_password':
     case 'bad_quantity':
     case 'bad_batch':
     case 'bad_date':
@@ -75,6 +80,8 @@ export function inventoryFailure(error: unknown): { error: string; status: numbe
     case 'bad_status':
     case 'reason_required':
       return { error: error.code, status: 400 };
+    case 'forbidden':
+      return { error: error.code, status: 403 };
     case 'not_found':
       return { error: error.code, status: 404 };
     case 'inactive':

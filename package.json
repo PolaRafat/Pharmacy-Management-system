@@ -8,7 +8,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.ts",
-    "test:integration": "node tests/integration/admin.mjs && node tests/integration/inventory.mjs && node tests/integration/batches.mjs && node tests/integration/returns.mjs"
+    "test:integration": "node tests/integration/admin.mjs && node tests/integration/inventory.mjs && node tests/integration/batches.mjs && node tests/integration/returns.mjs && node tests/integration/reports.mjs"
   },
   "dependencies": {
     "next": "16.5.3",
