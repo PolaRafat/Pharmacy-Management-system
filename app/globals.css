@@ -152,3 +152,25 @@ body {
   .badge-danger { @apply badge bg-danger-50 text-danger-700; }
   .badge-info { @apply badge bg-info-50 text-info-800; }
 }
+
+/* Receipt printing: the portal copy (.print-only) is the only thing that prints. */
+.print-only { display: none; }
+
+@media print {
+  body > *:not(.print-only) { display: none !important; }
+  .print-only { display: block !important; }
+  body * { visibility: visible !important; }
+  .receipt-print {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font-size: 12px;
+  }
+  html, body { height: auto !important; overflow: hidden !important; }
+  @page { margin: 10mm; }
+}

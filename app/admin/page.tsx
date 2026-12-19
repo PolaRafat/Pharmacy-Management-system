@@ -87,9 +87,17 @@ async function AdminView({ view, staff, customerId, params }: {
                 coalesce(sum(b.available_quantity) filter (where b.status = 'Active' and (b.expiry_date is null or b.expiry_date >= ${TODAY})), 0)::int as sellable
            from pharmacy.medicines m left join pharmacy.medicine_batches b on b.medicine_id = m.id
           where m.active group by m.id order by m.name limit 300`),
-      one<{ tax: number }>("select coalesce((value->>'taxRate')::float,14) as tax from pharmacy.settings where key='pharmacy'"),
+      one<{ tax: number; name: string; phone: string; address: string; license: string }>(
+        `select coalesce((value->>'taxRate')::float,14) as tax, value->>'name' as name, value->>'phone' as phone,
+                value->>'address' as address, value->>'license' as license
+           from pharmacy.settings where key='pharmacy'`),
     ]);
-    return <PointOfSale inventory={inventory.map((row) => ({ id: row.id, name: row.name, qty: row.sellable, min: row.min, buy: 0, sell: row.sell }))} tax={settings?.tax ?? 14} />;
+    return <PointOfSale
+      inventory={inventory.map((row) => ({ id: row.id, name: row.name, qty: row.sellable, min: row.min, buy: 0, sell: row.sell }))}
+      tax={settings?.tax ?? 14}
+      staffName={staff.name}
+      pharmacy={{ name: settings?.name ?? 'Pharmacy', phone: settings?.phone ?? '', address: settings?.address ?? '', license: settings?.license ?? '' }}
+    />;
   }
   if (view === 'staff') {
     if (!can(staff, 'staff.manage')) return <p className="card p-4">إدارة الموظفين متاحة لصاحب الحساب الإداري فقط.</p>;
