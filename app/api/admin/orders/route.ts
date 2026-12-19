@@ -18,7 +18,7 @@ export async function PATCH(request: Request): Promise<Response> {
   const input = await body(request);
   const status = ORDER_STATUSES.find((value) => value === input.status);
   if (!id || !status) return fail('bad_order');
-  const result = await updateOrder(id, status);
+  const result = await updateOrder(id, status, staff);
   if (result.status === 'ok') return json(result);
   if (result.status === 'not_found') return fail(result.status, 404);
   return fail(result.status, 409, result.status === 'insufficient_stock' ? { items: result.items } : {});

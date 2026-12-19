@@ -84,7 +84,8 @@ export function StockEditor({ record, prices }: { record?: StockRecord; prices: 
     setFeedback('');
     try {
       const result = await action(`/api/admin/medicines${record ? `?id=${encodeURIComponent(record.id)}` : ''}`, record ? 'PATCH' : 'POST', {
-        name: data.get('name'), qty: Number(data.get('qty')), min: Number(data.get('min')),
+        name: data.get('name'), min: Number(data.get('min')),
+        ...(record ? {} : { qty: Number(data.get('qty')) }),
         ...(prices ? { buy: Number(data.get('buy')), sell: Number(data.get('sell')) } : {}),
       });
       setFeedback(result.ok ? 'اتحفظ.' : 'مش قادر أحفظ. راجع البيانات والصلاحيات.');
@@ -95,7 +96,8 @@ export function StockEditor({ record, prices }: { record?: StockRecord; prices: 
   return <details className={record ? 'min-w-32' : 'card p-4'}><summary className="cursor-pointer font-semibold text-brand-800">{record ? 'تعديل' : 'أضف صنف تجريبي'}</summary>
     <form onSubmit={submit} className="mt-3 grid gap-2">
       <label><span className="label">الاسم</span><input className="input" name="name" required maxLength={140} defaultValue={record?.name} /></label>
-      <label><span className="label">الكمية</span><input className="input" name="qty" required type="number" min={0} max={100000} defaultValue={record?.qty ?? 0} /></label>
+      {record ? <p className="text-xs text-black/60">الكمية مش بتتغيّر من هنا. استخدم تسوية المخزون تحت عشان تغيّرها بسبب مسجّل.</p>
+        : <label><span className="label">الكمية الافتتاحية</span><input className="input" name="qty" required type="number" min={0} max={100000} defaultValue={0} /></label>}
       <label><span className="label">الحد الأدنى</span><input className="input" name="min" required type="number" min={0} max={100000} defaultValue={record?.min ?? 0} /></label>
       {prices && <><label><span className="label">سعر الشراء</span><input className="input" name="buy" required type="number" min={0} step="0.01" defaultValue={record?.buy} /></label>
         <label><span className="label">سعر البيع</span><input className="input" name="sell" required type="number" min={0} step="0.01" defaultValue={record?.sell} /></label></>}
@@ -126,7 +128,7 @@ export function PointOfSale({ inventory, tax }: { inventory: StockRecord[]; tax:
       }) });
       if (!response.ok) { setFeedback(response.status === 409 ? 'المخزون مش كفاية.' : 'الفاتورة ما اتحفظتش.'); return; }
       const data: { invoice: { no: string; total: number } } = await response.json();
-      setFeedback(`اتحفظت الفاتورة التجريبية ${data.invoice.no}. الإجمالي: ${data.invoice.total.toFixed(2)} ج.م`);
+      setFeedback(`اتحفظت الفاتورة التجريبية ${data.invoice.no}${payment === 'Credit' ? ' كآجل (غير مدفوعة)' : ''}. الإجمالي: ${data.invoice.total.toFixed(2)} ج.م`);
       setQuantities({});
       router.refresh();
     } catch { setFeedback('الاتصال مش متاح. جرّب تاني.'); }
@@ -195,6 +197,33 @@ export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; nam
       {message && <p role="status" className="text-sm">{message}</p>}
     </form>
   </details>;
+}
+
+export function ReceivePurchase({ id }: { id: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function receive(): Promise<void> {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/admin/purchases?id=${encodeURIComponent(id)}`, {
+        method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'receive' }),
+      });
+      if (response.ok) { router.refresh(); return; }
+      const problem: { error?: string } = await response.json().catch(() => ({}));
+      setError(problem.error === 'already_received' ? 'الطلب ده اتستلم قبل كده.'
+        : problem.error === 'invalid_status' ? 'حالة الطلب مش بتسمح بالاستلام.'
+        : 'مش قادر أستلم الطلب دلوقتي.');
+    } catch { setError('الاتصال مش متاح. جرّب تاني.'); }
+    finally { setBusy(false); }
+  }
+  return <div className="min-w-24">
+    <button type="button" className="btn-primary px-2 py-1.5 text-xs" disabled={busy} onClick={() => void receive()}>
+      {busy ? 'جاري…' : 'استلام'}
+    </button>
+    {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
+  </div>;
 }
 
 export function SignInDetails({ email }: { email: string }) {

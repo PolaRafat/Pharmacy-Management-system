@@ -34,7 +34,9 @@ try {
  const {invoice}=await res.json(); assert.deepEqual([invoice.subtotal,invoice.discount,invoice.vat,invoice.total],[156,15.6,19.66,160.06]); assert.equal(await stock(),118);
  const create=await http('/api/admin/medicines','POST',{name:'Inventory QA',qty:6,min:2,buy:6,sell:9},pharmacist);assert.equal(create.status,201);
  const {id}=await create.json();
- const edit=await http(`/api/admin/medicines?id=${id}`,'PATCH',{name:'Inventory QA edited',qty:5,min:2,sell:99},inventory);assert.equal(edit.status,200);
+ const noReason=await http(`/api/admin/medicines?id=${id}`,'PATCH',{name:'Inventory QA edited',qty:5,min:2,sell:99},inventory);assert.equal(noReason.status,400);
+ assert.equal((await db.query('select qty from pharmacy.medicines where id=$1',[id])).rows[0].qty,6);
+ const edit=await http(`/api/admin/medicines?id=${id}`,'PATCH',{name:'Inventory QA edited',qty:5,min:2,sell:99,reason:'QA count adjustment'},inventory);assert.equal(edit.status,200);
  const record=(await db.query('select name, qty, sell::float from pharmacy.medicines where id=$1',[id])).rows[0];
  assert.deepEqual(record,{name:'Inventory QA edited',qty:5,sell:0});
  const purchase=await http('/api/admin/purchases','POST',{items:[{id:'m01',qty:3}], supplierId:'s01', receive:true},inventory);
@@ -51,5 +53,5 @@ try {
  assert.equal((await http('/api/admin/orders','GET',undefined,other)).status,401);
  const newLogin=await http('/api/admin/login','POST',{email:accountChange.email,password:nextPassword});
  assert.equal(newLogin.status,200);
- console.log(JSON.stringify({posStatus:res.status,invoice,stockBefore:120,stockAfter:118,inventoryRecord:record,inventoryRoleCannotSell:true,nonOwnerCannotSetPrices:true,purchaseReceivedAndStockRaised:true,ownerAccountChangeAndSessionRevocation:true}));
+ console.log(JSON.stringify({posStatus:res.status,invoice,stockBefore:120,stockAfter:118,inventoryRecord:record,inventoryRoleCannotSell:true,nonOwnerCannotSetPrices:true,adjustmentNeedsReason:true,purchaseReceivedAndStockRaised:true,ownerAccountChangeAndSessionRevocation:true}));
 } finally { child.kill('SIGTERM'); await new Promise(r=>setTimeout(r,750)); await server.stop(); await db.close(); }

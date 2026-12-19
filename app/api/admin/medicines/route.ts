@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { query } from '@/lib/db';
+import { transaction } from '@/lib/db';
 import { body, fail, json } from '@/lib/http';
+import { adjustStock, applyMovements, inventoryFailure, validateReason } from '@/lib/inventory';
 import { can } from '@/lib/roles';
 import { currentStaff } from '@/lib/session';
 
@@ -15,15 +16,46 @@ async function save(request: Request, create: boolean): Promise<Response> {
   const min = fields.min;
   const price = can(staff, 'medicine.price');
   const { buy, sell } = fields;
-  if (!id || !name || name.length > 140 || typeof qty !== 'number' || !Number.isInteger(qty) || qty < 0 || qty > 100000 || typeof min !== 'number' || !Number.isInteger(min) || min < 0 || min > 100000) return fail('bad_fields');
+  if (!id || !name || name.length > 140 || typeof min !== 'number' || !Number.isInteger(min) || min < 0 || min > 100000) return fail('bad_fields');
   if (price && (typeof buy !== 'number' || typeof sell !== 'number' || !Number.isFinite(buy) || !Number.isFinite(sell) || buy < 0 || sell < buy || sell > 1000000)) return fail('bad_price');
-  const rows = create
-    ? await query<{id:string}>('insert into pharmacy.medicines (id,name,qty,min,buy,sell) values ($1,$2,$3,$4,$5,$6) returning id', [id,name,qty,min,price ? buy : 0,price ? sell : 0])
-    : price
-      ? await query<{id:string}>('update pharmacy.medicines set name=$2, qty=$3, min=$4, buy=$5, sell=$6, updated_at=now() where id=$1 and active returning id', [id,name,qty,min,buy,sell])
-      : await query<{id:string}>('update pharmacy.medicines set name=$2, qty=$3, min=$4, updated_at=now() where id=$1 and active returning id', [id,name,qty,min]);
-  if (!rows.length) return fail('not_found',404);
-  return json(rows[0],create ? 201 : 200);
+  /* Creating a medicine may set an opening quantity. Editing one may not: product
+     information and stock are separate, and a quantity change needs a reason. */
+  if (create && (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 0 || qty > 100000)) return fail('bad_fields');
+  if (!create && qty !== undefined && (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 0 || qty > 100000)) return fail('bad_fields');
+  try {
+    return await transaction(async (client) => {
+      if (create) {
+        await client.query('insert into pharmacy.medicines (id,name,qty,min,buy,sell) values ($1,$2,0,$3,$4,$5)',
+          [id, name, min, price ? buy : 0, price ? sell : 0]);
+        if ((qty as number) > 0) {
+          await applyMovements(client, [{ medicineId: id, qtyChange: qty as number }], {
+            type: 'OPENING_BALANCE', reference: { type: 'medicine', id }, reason: 'Opening balance for a new medicine', userId: staff.id,
+          });
+        }
+        return json({ id, qty }, 201);
+      }
+      const { rows } = await client.query<{ qty: number }>('select qty from pharmacy.medicines where id=$1 and active for update', [id]);
+      const current = rows[0];
+      if (!current) return fail('not_found', 404);
+      const nextQty = typeof qty === 'number' && qty !== current.qty ? qty : null;
+      /* Checked before the information update, so a rejected adjustment leaves the
+         medicine untouched. */
+      const reason = nextQty === null ? null : validateReason(fields.reason);
+      await client.query(
+        price
+          ? 'update pharmacy.medicines set name=$2, min=$3, buy=$4, sell=$5, updated_at=now() where id=$1 and active'
+          : 'update pharmacy.medicines set name=$2, min=$3, updated_at=now() where id=$1 and active',
+        price ? [id, name, min, buy, sell] : [id, name, min],
+      );
+      if (nextQty === null || reason === null) return json({ id, qty: current.qty });
+      const movement = await adjustStock(client, { medicineId: id, newQty: nextQty, reason, userId: staff.id });
+      return json({ id, qty: movement ? movement.qtyAfter : current.qty });
+    });
+  } catch (error) {
+    const failure = inventoryFailure(error);
+    if (failure) return fail(failure.error, failure.status, failure.extra ?? {});
+    throw error;
+  }
 }
 export async function POST(request: Request) { return save(request, true); }
 export async function PATCH(request: Request) { return save(request, false); }

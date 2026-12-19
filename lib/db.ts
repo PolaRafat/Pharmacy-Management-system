@@ -1,4 +1,4 @@
-import { Pool } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -26,4 +26,20 @@ export async function query<T>(sql: string, params: unknown[] = []): Promise<T[]
 export async function one<T>(sql: string, params: unknown[] = []): Promise<T | null> {
   const rows = await query<T>(sql, params);
   return rows[0] ?? null;
+}
+
+/** Runs `run` in a transaction on one connection and rolls back if it throws. */
+export async function transaction<T>(run: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool().connect();
+  try {
+    await client.query('begin');
+    const result = await run(client);
+    await client.query('commit');
+    return result;
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

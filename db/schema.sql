@@ -9,6 +9,7 @@ create sequence if not exists pharmacy.invoice_items_id_seq;
 create sequence if not exists pharmacy.login_attempts_id_seq;
 create sequence if not exists pharmacy.order_items_id_seq;
 create sequence if not exists pharmacy.purchase_items_id_seq;
+create sequence if not exists pharmacy.stock_movements_id_seq;
 create sequence if not exists pharmacy.users_id_seq;
 create sequence if not exists pharmacy.invoice_no_seq start with 1001;
 create sequence if not exists pharmacy.order_no_seq start with 1001;
@@ -168,7 +169,9 @@ create table pharmacy.purchases (
   expected date,
   status text default 'Pending'::text not null,
   total numeric(12,2) default 0 not null,
-  paid numeric(12,2) default 0 not null
+  paid numeric(12,2) default 0 not null,
+  received_at timestamp with time zone,
+  received_by integer
 );
 
 create table pharmacy.sessions (
@@ -181,6 +184,20 @@ create table pharmacy.sessions (
 create table pharmacy.settings (
   key text not null,
   value jsonb not null
+);
+
+create table pharmacy.stock_movements (
+  id bigint default nextval('pharmacy.stock_movements_id_seq'::regclass) not null,
+  medicine_id text not null,
+  movement_type text not null,
+  qty_change integer not null,
+  qty_before integer not null,
+  qty_after integer not null,
+  reference_type text,
+  reference_id text,
+  reason text,
+  user_id integer,
+  created_at timestamp with time zone default now() not null
 );
 
 create table pharmacy.store_products (
@@ -235,6 +252,7 @@ alter table pharmacy.purchases add constraint purchases_pkey PRIMARY KEY (id);
 alter table pharmacy.sessions add constraint sessions_pkey PRIMARY KEY (id);
 alter table pharmacy.settings add constraint settings_pkey PRIMARY KEY (key);
 alter table pharmacy.store_products add constraint store_products_pkey PRIMARY KEY (id);
+alter table pharmacy.stock_movements add constraint stock_movements_pkey PRIMARY KEY (id);
 alter table pharmacy.suppliers add constraint suppliers_pkey PRIMARY KEY (id);
 alter table pharmacy.users add constraint users_pkey PRIMARY KEY (id);
 alter table pharmacy.invoices add constraint invoices_no_key UNIQUE (no);
@@ -258,6 +276,18 @@ alter table pharmacy.purchase_items add constraint purchase_items_purchase_id_fk
 alter table pharmacy.purchases add constraint purchases_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
 alter table pharmacy.sessions add constraint sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE CASCADE;
 alter table pharmacy.store_products add constraint store_products_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.stock_movements add constraint stock_movements_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.stock_movements add constraint stock_movements_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.purchases add constraint purchases_received_by_fkey FOREIGN KEY (received_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+
+-- A movement is a signed change: positive adds stock, negative removes it. The
+-- before/after pair must agree with the change and never go below zero, and the
+-- type must be one the application knows. History stores the medicine id and the
+-- reference as plain values, so removing an invoice, order or user never deletes it.
+alter table pharmacy.stock_movements add constraint stock_movements_qty_change_check CHECK (qty_change <> 0);
+alter table pharmacy.stock_movements add constraint stock_movements_qty_math_check CHECK (qty_after = qty_before + qty_change);
+alter table pharmacy.stock_movements add constraint stock_movements_qty_positive_check CHECK (qty_before >= 0 AND qty_after >= 0);
+alter table pharmacy.stock_movements add constraint stock_movements_type_check CHECK (movement_type IN ('PURCHASE_RECEIVED','POS_SALE','ONLINE_ORDER_ACCEPTED','ONLINE_ORDER_CANCELLED','MANUAL_ADJUSTMENT','CUSTOMER_RETURN','SUPPLIER_RETURN','STOCK_CORRECTION','OPENING_BALANCE'));
 
 create index customers_phone_hash ON pharmacy.customers USING btree (phone_hash);
 create index invoice_items_invoice_idx ON pharmacy.invoice_items USING btree (invoice_id);
@@ -266,3 +296,10 @@ create index login_attempts_lookup ON pharmacy.login_attempts USING btree (kind,
 create index medicines_barcode_idx ON pharmacy.medicines USING btree (barcode);
 create index medicines_name_idx ON pharmacy.medicines USING btree (lower(name));
 create index orders_status_idx ON pharmacy.orders USING btree (status, created_at DESC);
+create index stock_movements_medicine_idx ON pharmacy.stock_movements USING btree (medicine_id, created_at DESC);
+create index stock_movements_created_idx ON pharmacy.stock_movements USING btree (created_at DESC);
+create index stock_movements_type_idx ON pharmacy.stock_movements USING btree (movement_type, created_at DESC);
+create index stock_movements_reference_idx ON pharmacy.stock_movements USING btree (reference_type, reference_id);
+-- One movement of a given type per reference and medicine, so a retried sale,
+-- receipt or cancellation cannot post the same stock change twice.
+create unique index stock_movements_reference_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, medicine_id) WHERE reference_id IS NOT NULL;

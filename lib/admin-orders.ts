@@ -1,4 +1,5 @@
 import { pool, query } from './db';
+import { InventoryError, applyMovements, checkAvailability } from './inventory';
 import { maskPhone } from './phone';
 import { planTransition, shortages, stockNeeds } from './orders';
 import type { OrderStatus } from './orders';
@@ -30,7 +31,14 @@ type Result = { status: 'ok'; stock: 'moved' | 'restored' | 'unchanged' }
   | { status: 'not_found' | 'invalid_transition' }
   | { status: 'insufficient_stock'; items: ReturnType<typeof shortages> };
 
-export async function updateOrder(id: string, to: OrderStatus): Promise<Result> {
+/**
+ * Moves an online order through its statuses. Accepting it takes the ordered
+ * quantities out of stock; cancelling an accepted order puts exactly those
+ * quantities back. Both changes go through the inventory service, which records a
+ * movement per medicine and refuses to post the same one twice, and the whole
+ * transition runs in one transaction.
+ */
+export async function updateOrder(id: string, to: OrderStatus, staff: { id: number }): Promise<Result> {
   const client = await pool().connect();
   try {
     await client.query('begin');
@@ -41,21 +49,38 @@ export async function updateOrder(id: string, to: OrderStatus): Promise<Result> 
     if (order.status === to) { await client.query('commit'); return { status: 'ok', stock: 'unchanged' }; }
     const plan = planTransition(order.status, to, order.stock_moved);
     if (!plan.allowed) { await client.query('rollback'); return { status: 'invalid_transition' }; }
-    if (plan.moveStock || plan.restoreStock) {
+    if (plan.moveStock) {
       const { rows } = await client.query<{ medicine_id: string | null; qty: number }>(
         'select medicine_id, qty from pharmacy.order_items where order_id = $1', [id],
       );
       const needs = stockNeeds(rows);
+      const missing = await checkAvailability(client, needs);
+      if (missing.length) { await client.query('rollback'); return { status: 'insufficient_stock', items: missing }; }
       if (needs.length) {
-        const { rows: stock } = await client.query<{ id: string; name: string; qty: number }>(
-          'select id, name, qty from pharmacy.medicines where id = any($1) order by id for update', [needs.map((row) => row.medicineId)],
+        await applyMovements(client, needs.map((need) => ({ medicineId: need.medicineId, qtyChange: -need.qty })), {
+          type: 'ONLINE_ORDER_ACCEPTED', reference: { type: 'order', id }, reason: `Order ${order.no} accepted`, userId: staff.id,
+        });
+      }
+    }
+    if (plan.restoreStock) {
+      /* Restore what was actually taken. Orders accepted before stock movements were
+         recorded have no movements, so those fall back to their order lines. */
+      const { rows: accepted } = await client.query<{ medicine_id: string; qty_change: number }>(
+        `select medicine_id, qty_change from pharmacy.stock_movements
+          where movement_type = 'ONLINE_ORDER_ACCEPTED' and reference_type = 'order' and reference_id = $1
+          order by id`, [id],
+      );
+      let lines = accepted.map((row) => ({ medicineId: row.medicine_id, qtyChange: -row.qty_change }));
+      if (!lines.length) {
+        const { rows: items } = await client.query<{ medicine_id: string | null; qty: number }>(
+          'select medicine_id, qty from pharmacy.order_items where order_id = $1', [id],
         );
-        const missing = plan.moveStock ? shortages(needs, new Map(stock.map((row) => [row.id, row]))) : [];
-        if (missing.length) { await client.query('rollback'); return { status: 'insufficient_stock', items: missing }; }
-        for (const row of needs) {
-          await client.query('update pharmacy.medicines set qty = qty + $2, updated_at = now() where id = $1',
-            [row.medicineId, plan.moveStock ? -row.qty : row.qty]);
-        }
+        lines = stockNeeds(items).map((need) => ({ medicineId: need.medicineId, qtyChange: need.qty }));
+      }
+      if (lines.length) {
+        await applyMovements(client, lines, {
+          type: 'ONLINE_ORDER_CANCELLED', reference: { type: 'order', id }, reason: `Order ${order.no} cancelled`, userId: staff.id,
+        });
       }
     }
     await client.query('update pharmacy.orders set status = $2, stock_moved = $3, updated_at = now() where id = $1',
@@ -66,6 +91,9 @@ export async function updateOrder(id: string, to: OrderStatus): Promise<Result> 
     return { status: 'ok', stock: plan.moveStock ? 'moved' : plan.restoreStock ? 'restored' : 'unchanged' };
   } catch (error) {
     await client.query('rollback').catch(() => undefined);
+    if (error instanceof InventoryError && error.code === 'insufficient_stock') {
+      return { status: 'insufficient_stock', items: error.shortages };
+    }
     throw error;
   } finally {
     client.release();

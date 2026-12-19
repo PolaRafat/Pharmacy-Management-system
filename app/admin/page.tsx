@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { LoginForm, LogoutButton, OrderActions, PointOfSale, PurchaseForm, SignInDetails, StockEditor, type StockRecord } from '@/components/admin/Actions';
+import { LoginForm, LogoutButton, OrderActions, PointOfSale, PurchaseForm, ReceivePurchase, SignInDetails, StockEditor, type StockRecord } from '@/components/admin/Actions';
+import { InventoryPanel } from '@/components/admin/Inventory';
 import { listOrders } from '@/lib/admin-orders';
 import { one, query } from '@/lib/db';
 import { maskPhone, DEMO_ADDRESS } from '@/lib/phone';
@@ -10,7 +11,8 @@ import { currentStaff } from '@/lib/session';
 export const metadata: Metadata = { title: 'لوحة إدارة الصيدلية', robots: { index: false, follow: false } };
 const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', purchases: 'المشتريات', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
 type View = keyof typeof views;
-const states: Record<string, string> = { new: 'جديد', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة' };
+const states: Record<string, string> = { new: 'جديد', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة', Paid: 'مدفوعة', Unpaid: 'غير مدفوعة (آجل)', Refunded: 'مرتجعة', Pending: 'قيد الانتظار', 'Partially received': 'استلام جزئي', Received: 'اتستلم' };
+const receivable = new Set(['Pending', 'Partially received']);
 const demoCustomerName = (value: string) => /^(Customer|عميل)\s*[0-9٠-٩]{1,3}$/i.test(value) ? value : 'عميل تجريبي';
 const money = (amount: number) => `${amount.toLocaleString('en-EG')} ج.م`;
 
@@ -59,6 +61,7 @@ async function AdminView({ view, staff, customerId }: { view: View; staff: Staff
     return <div className="space-y-4">{can(staff, 'medicine.create') && <StockEditor prices={prices} />}
       <Table columns={['الصنف','المخزون','الحد الأدنى','السعر','الصلاحية', ...(edit ? ['الإجراء'] : [])]}
         rows={rows.map((row) => [row.name,row.qty,row.min,money(row.sell),row.expiry ?? 'غير محدد', ...(edit ? [<StockEditor prices={prices} record={{...row,buy:prices ? row.buy : 0}} />] : [])])} />
+      <InventoryPanel adjust={edit} items={rows.map((row) => ({ id: row.id, name: row.name, qty: row.qty }))} />
     </div>;
   }
   if (view === 'customers') {
@@ -88,15 +91,16 @@ async function AdminView({ view, staff, customerId }: { view: View; staff: Staff
   if (view === 'purchases') {
     const edit = can(staff, 'medicine.create');
     const [rows, suppliers, items] = await Promise.all([
-      query<{no:string; supplier:string | null; day:string; expected:string | null; status:string; total:number; paid:number}>(
-        `select p.no, s.name as supplier, p.created_at::text as day, p.expected::text, p.status, p.total::float, p.paid::float
+      query<{id:string; no:string; supplier:string | null; day:string; expected:string | null; status:string; total:number; paid:number}>(
+        `select p.id, p.no, s.name as supplier, p.created_at::text as day, p.expected::text, p.status, p.total::float, p.paid::float
           from pharmacy.purchases p left join pharmacy.suppliers s on s.id=p.supplier_id order by p.created_at desc limit 100`),
       edit ? query<{id:string; name:string}>('select id,name from pharmacy.suppliers order by name') : [],
       edit ? query<{id:string; name:string}>('select id,name from pharmacy.medicines where active order by name') : [],
     ]);
     return <div className="space-y-4">{edit && <PurchaseForm suppliers={suppliers} items={items} />}
-      <Table columns={['طلب الشراء','المورد','التاريخ','متوقع','الحالة','الإجمالي','المدفوع']}
-        rows={rows.map((row) => [row.no,row.supplier ?? 'مش محدد',row.day,row.expected ?? 'مش محدد',row.status,money(row.total),money(row.paid)])} /></div>;
+      <Table columns={['طلب الشراء','المورد','التاريخ','متوقع','الحالة','الإجمالي','المدفوع', ...(edit ? ['الإجراء'] : [])]}
+        rows={rows.map((row) => [row.no,row.supplier ?? 'مش محدد',row.day,row.expected ?? 'مش محدد',states[row.status] ?? row.status,money(row.total),money(row.paid),
+          ...(edit ? [receivable.has(row.status) ? <ReceivePurchase id={row.id} /> : <span className="text-xs text-black/60">—</span>] : [])])} /></div>;
   }
   if (view === 'suppliers') {
     const rows = await query<{name:string; terms:string | null; balance:number; last_order:string | null}>('select name, terms, balance::float, last_order::text from pharmacy.suppliers order by name limit 300');
@@ -104,7 +108,7 @@ async function AdminView({ view, staff, customerId }: { view: View; staff: Staff
   }
   if (view === 'sales') {
     const rows = await query<{no:string; total:number; payment:string; status:string; day:string}>("select no, total::float, payment, status, (created_at at time zone 'Africa/Cairo')::date::text as day from pharmacy.invoices order by created_at desc limit 100");
-    return <Table columns={['الفاتورة','التاريخ','الإجمالي','الدفع','الحالة']} rows={rows.map((row) => [row.no,row.day,money(row.total),row.payment,row.status])} />;
+    return <Table columns={['الفاتورة','التاريخ','الإجمالي','الدفع','الحالة']} rows={rows.map((row) => [row.no,row.day,money(row.total),states[row.payment] ?? row.payment,states[row.status] ?? row.status])} />;
   }
   const [kpis, activity] = await Promise.all([
     one<{new_orders:number; accepted:number; stock:number; low:number; sales:number}>(`select
