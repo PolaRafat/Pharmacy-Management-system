@@ -1,7 +1,7 @@
 import { transaction } from '@/lib/db';
 import { body, fail, json } from '@/lib/http';
 import { inventoryFailure } from '@/lib/inventory';
-import { receiveLine } from '@/lib/batches';
+import { receivePurchase } from '@/lib/receiving';
 import { isDate, validateBatchNumber, validateDate, validateMoney, validateOptionalDate } from '@/lib/inventory-rules';
 import { round2 } from '@/lib/orders';
 import { can } from '@/lib/roles';
@@ -84,8 +84,8 @@ export async function POST(request: Request): Promise<Response> {
       const { rows: [seq] } = await client.query<{n:string}>("select nextval('pharmacy.invoice_no_seq')::text as n");
       if (!seq) throw new Error('Cannot number purchase');
       const id = `po${seq.n}`, no = `PO-${seq.n}`;
-      await client.query('insert into pharmacy.purchases (id,no,supplier_id,expected,status,total,received_at,received_by) values ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [id,no,supplier,expected,received ? 'Received' : 'Pending',total,received ? new Date() : null,received ? staff.id : null]);
+      await client.query('insert into pharmacy.purchases (id,no,supplier_id,expected,status,total) values ($1,$2,$3,$4,$5,$6)',
+        [id,no,supplier,expected,'Pending',total]);
       for (const line of costs) {
         await client.query(`insert into pharmacy.purchase_items
             (purchase_id,medicine_id,name,qty,cost,batch_number,expiry_date,manufacture_date)
@@ -93,22 +93,10 @@ export async function POST(request: Request): Promise<Response> {
           [id,line.medicineId,line.name,line.qty,line.unitCost,line.batchNumber,line.expiryDate,line.manufactureDate]);
       }
       /* A pending purchase changes no stock. Receiving it, now or later, is the only
-         step that creates the batches, adds the quantities and records the movements. */
+         step that creates the batches, adds the quantities, records the movements,
+         writes the delivery record and posts the supplier ledger entry. */
       if (received) {
-        for (const line of costs) {
-          await receiveLine(client, {
-            medicineId: line.medicineId,
-            qty: line.qty,
-            batchNumber: line.batchNumber as string,
-            expiryDate: line.expiryDate as string,
-            manufactureDate: line.manufactureDate,
-            unitCost: line.unitCost,
-            sellingPrice: null,
-            supplierId: supplier,
-            purchaseId: id,
-          }, { type: 'PURCHASE_RECEIVED', reference: { type: 'purchase', id }, reason: `Purchase ${no}`, userId: staff.id });
-        }
-        await client.query('update pharmacy.suppliers set balance=balance+$2,last_order=current_date where id=$1',[supplier,total]);
+        await receivePurchase(client, { purchaseId: id, userId: staff.id });
       }
       await client.query("insert into pharmacy.activity (kind,text_en,text_ar) values ('stock',$1,$2)",[`${no} ${received ? 'received' : 'created'}`,`${no} ${received ? 'تم الاستلام' : 'تم الإنشاء'}`]);
       return json({ purchase: { id, no, total, received } },201);
@@ -135,35 +123,18 @@ export async function PATCH(request: Request): Promise<Response> {
       if (!purchase) return fail('not_found',404);
       if (purchase.status === 'Received') return fail('already_received',409);
       if (!RECEIVABLE.includes(purchase.status)) return fail('invalid_status',409);
-      const { rows: items } = await client.query<{
-        id: string; medicine_id:string | null; qty:number; cost:number; batch_number:string | null;
-        expiry_date:string | null; manufacture_date:string | null;
-      }>(`select id::text as id, medicine_id, qty, cost::float as cost, batch_number,
-             expiry_date::text as expiry_date, manufacture_date::text as manufacture_date
-            from pharmacy.purchase_items where purchase_id=$1 order by id`,[id]);
-      const incomplete = items.filter((item) => !item.medicine_id || !item.batch_number || !item.expiry_date);
+      const { rows: items } = await client.query<{ id: string; batch_number: string | null; expiry_date: string | null }>(
+        'select id::text as id, batch_number, expiry_date::text as expiry_date from pharmacy.purchase_items where purchase_id=$1 order by id',[id]);
+      const incomplete = items.filter((item) => !item.batch_number || !item.expiry_date);
       if (incomplete.length) {
         return fail('batch_details_required', 400, { items: incomplete.map((item) => item.id) });
       }
-      for (const item of items) {
-        await receiveLine(client, {
-          medicineId: item.medicine_id as string,
-          qty: item.qty,
-          batchNumber: item.batch_number as string,
-          expiryDate: item.expiry_date as string,
-          manufactureDate: item.manufacture_date,
-          unitCost: item.cost,
-          sellingPrice: null,
-          supplierId: purchase.supplier_id,
-          purchaseId: id,
-        }, { type: 'PURCHASE_RECEIVED', reference: { type: 'purchase', id }, reason: `Purchase ${purchase.no}`, userId: staff.id });
-      }
-      await client.query("update pharmacy.purchases set status='Received', received_at=now(), received_by=$2 where id=$1",[id,staff.id]);
+      const receipt = await receivePurchase(client, { purchaseId: id, userId: staff.id });
       if (purchase.supplier_id) {
-        await client.query('update pharmacy.suppliers set balance=balance+$2,last_order=current_date where id=$1',[purchase.supplier_id,purchase.total]);
+        await client.query('update pharmacy.suppliers set last_order = current_date where id = $1',[purchase.supplier_id]);
       }
       await client.query("insert into pharmacy.activity (kind,text_en,text_ar) values ('stock',$1,$2)",[`${purchase.no} received`,`${purchase.no} تم الاستلام`]);
-      return json({ purchase: { id: purchase.id, no: purchase.no, status: 'Received', total: purchase.total, received: true } });
+      return json({ purchase: { id: purchase.id, no: purchase.no, status: receipt.status, total: purchase.total, received: true, receipt: receipt.no } });
     });
   } catch (error) {
     const failure = inventoryFailure(error);

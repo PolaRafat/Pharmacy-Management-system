@@ -17,7 +17,7 @@ export const MOVEMENT_TYPES = [
 
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
 
-export const REFERENCE_TYPES = ['invoice', 'purchase', 'order', 'medicine', 'adjustment', 'migration'] as const;
+export const REFERENCE_TYPES = ['invoice', 'purchase', 'purchase_receipt', 'order', 'medicine', 'adjustment', 'migration', 'return', 'return_quarantine', 'purchase_return', 'supplier_payment'] as const;
 
 export type ReferenceType = (typeof REFERENCE_TYPES)[number];
 
@@ -34,6 +34,12 @@ export type InventoryErrorCode =
   | 'inactive'
   | 'expired_batch'
   | 'batch_conflict'
+  | 'bad_amount'
+  | 'bad_reason'
+  | 'bad_status'
+  | 'exceeds'
+  | 'conflict'
+  | 'nothing_refundable'
   | 'insufficient_stock'
   | 'duplicate_movement';
 
@@ -64,6 +70,9 @@ export function inventoryFailure(error: unknown): { error: string; status: numbe
     case 'bad_batch':
     case 'bad_date':
     case 'bad_money':
+    case 'bad_amount':
+    case 'bad_reason':
+    case 'bad_status':
     case 'reason_required':
       return { error: error.code, status: 400 };
     case 'not_found':
@@ -71,6 +80,9 @@ export function inventoryFailure(error: unknown): { error: string; status: numbe
     case 'inactive':
     case 'expired_batch':
     case 'batch_conflict':
+    case 'exceeds':
+    case 'conflict':
+    case 'nothing_refundable':
       return { error: error.code, status: 409 };
     case 'insufficient_stock':
       return { error: error.code, status: 409, extra: { items: error.shortages } };

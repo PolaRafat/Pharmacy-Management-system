@@ -94,6 +94,86 @@ Permissions: `batch.create`, `batch.update` and `stock.writeoff` belong to Pharm
 
 The migration gives every medicine one `OPENING` batch holding the quantity, cost and expiry it already had, and writes no movement, because the Phase 1 opening balances already describe that stock. A medicine with no expiry gets an undated batch: it stays sellable, and the expiry screens show it as "غير محدد". Total stock is identical before and after.
 
+## Returns, refunds and supplier money
+
+A sale can come back in part or in full, the money that goes back is tracked separately from the return, and the supplier side has a real ledger.
+
+### Sales returns
+
+`POST /api/admin/returns` takes an invoice, a reason and one or more lines. Every line is checked against what is still returnable on that invoice, valued at its share of what the customer actually paid (so an invoice-level discount and VAT come back in proportion), and tied to the batch the sale took it from, in the same earliest-expiry-first order the sale used.
+
+Each returned quantity gets a disposition:
+
+| Disposition | Stock effect |
+| --- | --- |
+| `resellable` | Goes back into the batch it came from, with a `CUSTOMER_RETURN` movement. Downgraded to `expired` when that batch has expired or was withdrawn since the sale. |
+| `damaged` | Recorded, never back on the shelf. |
+| `expired` | Recorded, never back on the shelf. |
+| `quarantined` | Held. `POST /api/admin/returns/{id}/quarantine` decides `restocked` or `destroyed`, once. |
+
+A sale made before batches existed returns into that medicine's `OPENING` batch.
+
+### Refunds
+
+A refund is its own record (`pharmacy.refunds`), never an edit of the invoice. It starts `Pending` and only becomes `Completed` when an employee confirms the money actually went back (`POST /api/admin/refunds/{id}/complete`). `POST /api/admin/refunds/{id}/cancel` records `Cancelled` or `Failed`; neither counts as refunded money.
+
+The amount is capped by both sides: what is left of the return, and what the customer actually paid. A credit invoice therefore refunds nothing in cash, it reduces what the customer owes.
+
+### Invoice state
+
+The stored `invoices.status` stays the settlement marker it always was. The current position is derived: `Fully Paid`, `Partially Paid`, `Unpaid`, `Partially Refunded`, `Fully Refunded`, from billed, paid and returned amounts. `outstanding = total - paid - returned`, floored at zero.
+
+### Supplier ledger
+
+`pharmacy.supplier_ledger_entries` is the single source of truth for what the pharmacy owes. Positive means owed to the supplier.
+
+| Kind | Sign |
+| --- | --- |
+| `OPENING` | Carries the balance the supplier already had when the ledger was introduced. |
+| `PURCHASE_RECEIVED` | Positive, the value of each delivery. |
+| `SUPPLIER_PAYMENT` | Negative. |
+| `PURCHASE_RETURN` | Negative, the credit the supplier gives back. |
+| `ADJUSTMENT` | Either, for a correction that is explained in its note. |
+
+`suppliers.balance` is updated in the same transaction as the entry, so the cached number and the ledger always agree; the reconciliation page reports any drift instead of repairing it.
+
+### Supplier payments and purchase returns
+
+`POST /api/admin/suppliers/{id}/payments` records cash, bank transfer, card or other, optionally against one purchase. A purchase-linked payment cannot exceed what that purchase still owes, and a repeated reference is refused. `POST /api/admin/purchase-returns` returns received stock to the supplier from the batch it arrived in, reduces the supplier balance by the value, and never touches the original purchase.
+
+### Partial purchase receiving
+
+A purchase can arrive in several deliveries. `POST /api/admin/purchases/{id}/receipts` records one delivery: quantities per line, each with its own batch number, expiry and unit cost, so one line can land in several batches. Only received quantities move stock, the purchase goes `Pending` → `Partially received` → `Received`, and a repeated delivery reference is refused.
+
+### Permissions
+
+| Action | Owner | Pharmacist | Cashier | Inventory |
+| --- | --- | --- | --- | --- |
+| `return.view`, `refund.view`, `supplier.view`, `purchase.view` | yes | yes | yes | yes |
+| `return.create` | yes | yes | yes | no |
+| `refund.create`, `refund.complete`, `supplier.payment.create` | yes | yes | no | no |
+| `purchase.receive`, `purchase.return.create` | yes | yes | no | yes |
+
+### Reconciliation
+
+`/admin?view=reconcile` runs the checks the tests run: medicine stock against its batches and its movements, supplier balance against the ledger, invoice totals against their lines, refunds against returned value, received quantities against delivery records, and any batch with negative stock.
+
+### Known limitations
+
+- No card or wallet provider is connected. A refund is a manual record; the system never claims money moved on its own.
+- Customer partial payments are not modelled: an invoice is either paid at the counter or on credit.
+- Store credit is not implemented as a refund method.
+- Quarantined stock is tracked per return allocation, not as a separate warehouse location.
+
+### Tests
+
+```sh
+npm run typecheck
+npm test                      # unit rules: money, allocation, invoice state, validation
+npm run test:integration      # PGlite + the real route handlers
+npm run build
+```
+
 ## Local development
 
 Use Node.js 22 and a local PostgreSQL database. Run `npm ci`, copy `.env.example` to `.env.local`, and set `DATABASE_URL` to a new empty local database. Then:

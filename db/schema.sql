@@ -178,7 +178,9 @@ create table pharmacy.purchase_items (
   cost numeric(12,2) not null,
   batch_number text,
   expiry_date date,
-  manufacture_date date
+  manufacture_date date,
+  received_quantity integer default 0 not null,
+  returned_quantity integer default 0 not null
 );
 
 create table pharmacy.purchases (
@@ -255,6 +257,133 @@ create table pharmacy.users (
   created_at timestamp with time zone default now() not null,
   name_ar text
 );
+
+create table pharmacy.sales_returns (
+  id text not null,
+  no text not null,
+  invoice_id text not null,
+  customer_id text,
+  reason_code text not null,
+  notes text,
+  user_id integer,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.sales_return_items (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  return_id text not null,
+  invoice_item_id bigint not null,
+  medicine_id text,
+  qty integer not null,
+  unit_price numeric(12,2) not null,
+  line_total numeric(12,2) not null,
+  reason_code text not null,
+  note text
+);
+
+create table pharmacy.sales_return_allocations (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  return_item_id bigint not null,
+  batch_id text,
+  qty integer not null,
+  disposition text not null,
+  quarantine_decision text,
+  decided_by integer,
+  decided_at timestamp with time zone
+);
+
+create table pharmacy.refunds (
+  id text not null,
+  no text not null,
+  return_id text not null,
+  invoice_id text not null,
+  amount numeric(12,2) not null,
+  method text not null,
+  status text default 'Pending'::text not null,
+  reference text,
+  note text,
+  created_by integer,
+  created_at timestamp with time zone default now() not null,
+  completed_by integer,
+  completed_at timestamp with time zone,
+  cancelled_by integer,
+  cancelled_at timestamp with time zone
+);
+
+create table pharmacy.supplier_payments (
+  id text not null,
+  no text not null,
+  supplier_id text not null,
+  amount numeric(12,2) not null,
+  method text not null,
+  reference text,
+  notes text,
+  purchase_id text,
+  user_id integer,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.supplier_ledger_entries (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  supplier_id text not null,
+  kind text not null,
+  amount numeric(12,2) not null,
+  reference_type text,
+  reference_id text,
+  note text,
+  user_id integer,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.purchase_receipts (
+  id text not null,
+  no text not null,
+  purchase_id text not null,
+  reference text,
+  received_at timestamp with time zone default now() not null,
+  user_id integer,
+  note text
+);
+
+create table pharmacy.purchase_receipt_items (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  receipt_id text not null,
+  purchase_item_id bigint not null,
+  qty integer not null,
+  batch_id text,
+  unit_cost numeric(12,2) not null,
+  line_total numeric(12,2) not null
+);
+
+create table pharmacy.purchase_returns (
+  id text not null,
+  no text not null,
+  purchase_id text not null,
+  supplier_id text,
+  reason_code text not null,
+  notes text,
+  total numeric(12,2) default 0 not null,
+  user_id integer,
+  created_at timestamp with time zone default now() not null
+);
+
+create table pharmacy.purchase_return_items (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  return_id text not null,
+  purchase_item_id bigint not null,
+  medicine_id text,
+  qty integer not null,
+  unit_cost numeric(12,2) not null,
+  line_total numeric(12,2) not null
+);
+
+create table pharmacy.purchase_return_allocations (
+  id bigint default nextval('pharmacy.activity_id_seq'::regclass) not null,
+  return_item_id bigint not null,
+  batch_id text not null,
+  qty integer not null
+);
+
 
 alter table pharmacy.activity add constraint activity_pkey PRIMARY KEY (id);
 alter table pharmacy.categories add constraint categories_pkey PRIMARY KEY (id);
@@ -342,3 +471,89 @@ create index medicine_batches_number_idx ON pharmacy.medicine_batches USING btre
 -- or cancellation cannot post the same stock change twice.
 create unique index stock_movements_batch_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, batch_id) WHERE reference_id IS NOT NULL AND batch_id IS NOT NULL;
 create unique index stock_movements_reference_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, medicine_id) WHERE reference_id IS NOT NULL AND batch_id IS NULL;
+
+alter table pharmacy.sales_returns add constraint sales_returns_pkey PRIMARY KEY (id);
+alter table pharmacy.sales_returns add constraint sales_returns_no_key UNIQUE (no);
+alter table pharmacy.sales_return_items add constraint sales_return_items_pkey PRIMARY KEY (id);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_pkey PRIMARY KEY (id);
+alter table pharmacy.refunds add constraint refunds_pkey PRIMARY KEY (id);
+alter table pharmacy.refunds add constraint refunds_no_key UNIQUE (no);
+alter table pharmacy.supplier_payments add constraint supplier_payments_pkey PRIMARY KEY (id);
+alter table pharmacy.supplier_payments add constraint supplier_payments_no_key UNIQUE (no);
+alter table pharmacy.supplier_ledger_entries add constraint supplier_ledger_entries_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_receipts add constraint purchase_receipts_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_receipts add constraint purchase_receipts_no_key UNIQUE (no);
+alter table pharmacy.purchase_receipt_items add constraint purchase_receipt_items_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_returns add constraint purchase_returns_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_returns add constraint purchase_returns_no_key UNIQUE (no);
+alter table pharmacy.purchase_return_items add constraint purchase_return_items_pkey PRIMARY KEY (id);
+alter table pharmacy.purchase_return_allocations add constraint purchase_return_allocations_pkey PRIMARY KEY (id);
+
+alter table pharmacy.sales_returns add constraint sales_returns_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pharmacy.invoices(id);
+alter table pharmacy.sales_returns add constraint sales_returns_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES pharmacy.customers(id);
+alter table pharmacy.sales_returns add constraint sales_returns_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.sales_return_items add constraint sales_return_items_return_id_fkey FOREIGN KEY (return_id) REFERENCES pharmacy.sales_returns(id);
+alter table pharmacy.sales_return_items add constraint sales_return_items_invoice_item_id_fkey FOREIGN KEY (invoice_item_id) REFERENCES pharmacy.invoice_items(id);
+alter table pharmacy.sales_return_items add constraint sales_return_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_item_fkey FOREIGN KEY (return_item_id) REFERENCES pharmacy.sales_return_items(id);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES pharmacy.medicine_batches(id);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_decided_by_fkey FOREIGN KEY (decided_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.refunds add constraint refunds_return_id_fkey FOREIGN KEY (return_id) REFERENCES pharmacy.sales_returns(id);
+alter table pharmacy.refunds add constraint refunds_invoice_id_fkey FOREIGN KEY (invoice_id) REFERENCES pharmacy.invoices(id);
+alter table pharmacy.refunds add constraint refunds_created_by_fkey FOREIGN KEY (created_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.refunds add constraint refunds_completed_by_fkey FOREIGN KEY (completed_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.refunds add constraint refunds_cancelled_by_fkey FOREIGN KEY (cancelled_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.supplier_payments add constraint supplier_payments_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
+alter table pharmacy.supplier_payments add constraint supplier_payments_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES pharmacy.purchases(id);
+alter table pharmacy.supplier_payments add constraint supplier_payments_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.supplier_ledger_entries add constraint supplier_ledger_entries_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
+alter table pharmacy.supplier_ledger_entries add constraint supplier_ledger_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.purchase_receipts add constraint purchase_receipts_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES pharmacy.purchases(id);
+alter table pharmacy.purchase_receipts add constraint purchase_receipts_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.purchase_receipt_items add constraint purchase_receipt_items_receipt_id_fkey FOREIGN KEY (receipt_id) REFERENCES pharmacy.purchase_receipts(id);
+alter table pharmacy.purchase_receipt_items add constraint purchase_receipt_items_purchase_item_id_fkey FOREIGN KEY (purchase_item_id) REFERENCES pharmacy.purchase_items(id);
+alter table pharmacy.purchase_receipt_items add constraint purchase_receipt_items_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES pharmacy.medicine_batches(id);
+alter table pharmacy.purchase_returns add constraint purchase_returns_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES pharmacy.purchases(id);
+alter table pharmacy.purchase_returns add constraint purchase_returns_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
+alter table pharmacy.purchase_returns add constraint purchase_returns_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
+alter table pharmacy.purchase_return_items add constraint purchase_return_items_return_id_fkey FOREIGN KEY (return_id) REFERENCES pharmacy.purchase_returns(id);
+alter table pharmacy.purchase_return_items add constraint purchase_return_items_purchase_item_id_fkey FOREIGN KEY (purchase_item_id) REFERENCES pharmacy.purchase_items(id);
+alter table pharmacy.purchase_return_items add constraint purchase_return_items_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.purchase_return_allocations add constraint purchase_return_allocations_item_fkey FOREIGN KEY (return_item_id) REFERENCES pharmacy.purchase_return_items(id);
+alter table pharmacy.purchase_return_allocations add constraint purchase_return_allocations_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES pharmacy.medicine_batches(id);
+
+alter table pharmacy.sales_return_items add constraint sales_return_items_qty_check CHECK (qty > 0);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_qty_check CHECK (qty > 0);
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_disposition_check CHECK (disposition IN ('resellable','damaged','expired','quarantined'));
+alter table pharmacy.sales_return_allocations add constraint sales_return_allocations_decision_check CHECK (quarantine_decision IS NULL OR quarantine_decision IN ('restocked','destroyed'));
+alter table pharmacy.refunds add constraint refunds_amount_check CHECK (amount > 0);
+alter table pharmacy.refunds add constraint refunds_method_check CHECK (method IN ('Cash','Card','Wallet'));
+alter table pharmacy.refunds add constraint refunds_status_check CHECK (status IN ('Pending','Completed','Failed','Cancelled'));
+alter table pharmacy.supplier_payments add constraint supplier_payments_amount_check CHECK (amount > 0);
+alter table pharmacy.supplier_payments add constraint supplier_payments_method_check CHECK (method IN ('Cash','Bank transfer','Card','Other'));
+alter table pharmacy.supplier_ledger_entries add constraint supplier_ledger_entries_kind_check CHECK (kind IN ('OPENING','PURCHASE_RECEIVED','SUPPLIER_PAYMENT','PURCHASE_RETURN','ADJUSTMENT'));
+alter table pharmacy.purchase_items add constraint purchase_items_received_check CHECK (received_quantity >= 0);
+alter table pharmacy.purchase_items add constraint purchase_items_returned_check CHECK (returned_quantity >= 0);
+alter table pharmacy.purchase_receipt_items add constraint purchase_receipt_items_qty_check CHECK (qty > 0);
+alter table pharmacy.purchase_return_items add constraint purchase_return_items_qty_check CHECK (qty > 0);
+alter table pharmacy.purchase_return_allocations add constraint purchase_return_allocations_qty_check CHECK (qty > 0);
+
+create index sales_returns_invoice_idx ON pharmacy.sales_returns USING btree (invoice_id, created_at DESC);
+create index sales_returns_created_idx ON pharmacy.sales_returns USING btree (created_at DESC);
+create index sales_return_items_return_idx ON pharmacy.sales_return_items USING btree (return_id);
+create index sales_return_items_invoice_item_idx ON pharmacy.sales_return_items USING btree (invoice_item_id);
+create index sales_return_allocations_item_idx ON pharmacy.sales_return_allocations USING btree (return_item_id);
+create index refunds_return_idx ON pharmacy.refunds USING btree (return_id);
+create index refunds_status_idx ON pharmacy.refunds USING btree (status, created_at DESC);
+create unique index refunds_pending_unique ON pharmacy.refunds USING btree (return_id) WHERE status = 'Pending';
+create index supplier_payments_supplier_idx ON pharmacy.supplier_payments USING btree (supplier_id, created_at DESC);
+create index supplier_ledger_supplier_idx ON pharmacy.supplier_ledger_entries USING btree (supplier_id, created_at);
+create unique index supplier_ledger_source_unique ON pharmacy.supplier_ledger_entries USING btree (kind, reference_type, reference_id) WHERE reference_id IS NOT NULL;
+create index purchase_receipts_purchase_idx ON pharmacy.purchase_receipts USING btree (purchase_id, received_at);
+create unique index purchase_receipts_reference_unique ON pharmacy.purchase_receipts USING btree (purchase_id, reference) WHERE reference IS NOT NULL;
+create unique index supplier_payments_reference_unique ON pharmacy.supplier_payments USING btree (supplier_id, reference) WHERE reference IS NOT NULL;
+create index purchase_receipt_items_receipt_idx ON pharmacy.purchase_receipt_items USING btree (receipt_id);
+create index purchase_receipt_items_item_idx ON pharmacy.purchase_receipt_items USING btree (purchase_item_id);
+create index purchase_returns_purchase_idx ON pharmacy.purchase_returns USING btree (purchase_id, created_at DESC);
+create index purchase_return_items_return_idx ON pharmacy.purchase_return_items USING btree (return_id);
+create index purchase_return_allocations_item_idx ON pharmacy.purchase_return_allocations USING btree (return_item_id);

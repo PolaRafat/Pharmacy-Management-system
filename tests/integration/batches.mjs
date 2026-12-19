@@ -232,7 +232,8 @@ try {
     const again = await call(`/api/admin/purchases?id=${multiPurchase}`, 'PATCH', { action: 'receive' }, inventory);
     assert.equal(again.status, 409);
     assert.equal(await qty('m03'), before + 10);
-    assert.equal(await count("select count(*)::int as n from pharmacy.stock_movements where movement_type='PURCHASE_RECEIVED' and reference_id=$1", [multiPurchase]), 2);
+    /* Each delivery now points its movements at its own receipt record. */
+    assert.equal(await count("select count(*)::int as n from pharmacy.stock_movements m join pharmacy.purchase_receipts r on r.id = m.reference_id where m.movement_type='PURCHASE_RECEIVED' and r.purchase_id=$1", [multiPurchase]), 2);
   });
 
   await step('a purchase without batch details cannot be received', async () => {

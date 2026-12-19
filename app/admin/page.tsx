@@ -2,6 +2,13 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { LoginForm, LogoutButton, OrderActions, PointOfSale, PurchaseForm, ReceivePurchase, SignInDetails, StockEditor, type StockRecord } from '@/components/admin/Actions';
 import { AdjustStock, InventoryPanel } from '@/components/admin/Inventory';
+import { CreateReturn, QuarantineDecision, REASON_LABELS, RefundActions, RefundForm } from '@/components/admin/Returns';
+import { PurchaseReturnForm, SupplierPaymentForm } from '@/components/admin/Suppliers';
+import { ReceiveDelivery } from '@/components/admin/Receiving';
+import { getReturn, invoiceForReturn, listRefunds, listReturns } from '@/lib/returns';
+import { getPurchaseReturn, listLedger, listPayments, listPurchaseReturns, outstandingPurchases, purchaseForReturn, supplierSummary } from '@/lib/suppliers';
+import { listReceipts } from '@/lib/receiving';
+import { PURCHASE_RETURN_REASONS, SALES_RETURN_REASONS } from '@/lib/returns-rules';
 import { MOVEMENT_LABELS } from '@/lib/labels';
 import { WriteOffBatch } from '@/components/admin/Batches';
 import { listOrders } from '@/lib/admin-orders';
@@ -13,8 +20,17 @@ import { can, type StaffUser } from '@/lib/roles';
 import { currentStaff } from '@/lib/session';
 
 export const metadata: Metadata = { title: 'لوحة إدارة الصيدلية', robots: { index: false, follow: false } };
-const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', batches: 'الدفعات', expiry: 'الصلاحية', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', purchases: 'المشتريات', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
+const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', batches: 'الدفعات', expiry: 'الصلاحية', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', purchases: 'المشتريات', 'supplier-returns': 'مرتجعات الموردين', returns: 'المرتجعات', refunds: 'الاستردادات', reconcile: 'المطابقة', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
 type View = keyof typeof views;
+const LEDGER_LABELS: Record<string, string> = {
+  OPENING: 'رصيد افتتاحي',
+  PURCHASE_RECEIVED: 'مشتريات مستلمة',
+  SUPPLIER_PAYMENT: 'دفعة للمورد',
+  PURCHASE_RETURN: 'مرتجع للمورد',
+  ADJUSTMENT: 'تسوية',
+};
+const refundStates: Record<string, string> = { Pending: 'معلّق', Completed: 'تم', Failed: 'فشل', Cancelled: 'ملغي' };
+const dispositionStates: Record<string, string> = { resellable: 'رجع للمخزون', damaged: 'تالف', expired: 'منتهي', quarantined: 'حجر' };
 const states: Record<string, string> = { new: 'جديد', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة', Paid: 'مدفوعة', Unpaid: 'غير مدفوعة (آجل)', Refunded: 'مرتجعة', Pending: 'قيد الانتظار', 'Partially received': 'استلام جزئي', Received: 'اتستلم' };
 const receivable = new Set(['Pending', 'Partially received']);
 const demoCustomerName = (value: string) => /^(Customer|عميل)\s*[0-9٠-٩]{1,3}$/i.test(value) ? value : 'عميل تجريبي';
@@ -259,23 +275,367 @@ async function AdminView({ view, staff, customerId, params }: {
       <Link className="font-semibold text-brand-800 underline" href={`/admin?view=customers&customer=${encodeURIComponent(row.id)}`}>{demoCustomerName(row.name)}</Link>,
       row.phone ? <bdi dir="ltr">{maskPhone(row.phone)}</bdi> : 'مش متاح',row.orders || 'لسه مفيش طلبات',row.orders ? money(row.total) : 'لسه مفيش طلبات',row.last ?? 'لسه مفيش نشاط'])} />;
   }
+  if (view === 'returns') {
+    const createAllowed = can(staff, 'return.create');
+    const refundAllowed = can(staff, 'refund.create');
+    const detailId = params.return;
+    if (detailId) {
+      const record = await getReturn(detailId);
+      if (!record) return <p className="card p-4">المرتجع مش موجود.</p>;
+      const invoice = await invoiceForReturn(record.return.invoiceId);
+      const committed = record.refunds
+        .filter((refund) => refund.status === 'Completed' || refund.status === 'Pending')
+        .reduce((sum, refund) => sum + refund.amount, 0);
+      const leftOnReturn = Math.max(0, Math.round((record.return.total - committed) * 100) / 100);
+      const maxRefund = invoice ? Math.min(leftOnReturn, invoice.refundable) : leftOnReturn;
+      return <div className="space-y-4">
+        <Link href="/admin?view=returns" className="btn-ghost">رجوع للمرتجعات</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([
+            ['رقم المرتجع', <bdi dir="ltr">{record.return.no}</bdi>],
+            ['الفاتورة', <Link className="text-brand-800 underline" href={`/admin?view=returns&invoice=${encodeURIComponent(record.return.invoiceId)}`}><bdi dir="ltr">{record.return.invoiceNo}</bdi></Link>],
+            ['العميل', record.return.customerName ?? 'عميل نقدي'],
+            ['السبب', REASON_LABELS[record.return.reasonCode] ?? record.return.reasonCode],
+            ['قيمة المرتجع', money(record.return.total)],
+            ['المسترد', money(record.refunds.filter((refund) => refund.status === 'Completed').reduce((sum, refund) => sum + refund.amount, 0))],
+            ['معلّق', money(record.refunds.filter((refund) => refund.status === 'Pending').reduce((sum, refund) => sum + refund.amount, 0))],
+            ['حالة الفاتورة', invoice ? invoice.state : '—'],
+            ['الموظف', record.return.staffName ?? '—'],
+            ['التاريخ', record.return.createdAt.slice(0, 16).replace('T', ' ')],
+            ['ملاحظات', record.return.notes ?? '—'],
+            ['المتبقي على الفاتورة', invoice ? money(invoice.outstanding) : '—'],
+          ] as [string, React.ReactNode][]).map(([label, value]) => <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        {refundAllowed && <RefundForm returnId={record.return.id} max={maxRefund} />}
+        <h3 className="font-bold">الكميات المرتجعة</h3>
+        <Table columns={['الصنف', 'الكمية', 'القيمة', 'السبب', 'الدفعة', 'المصير']}
+          rows={record.lines.map((line) => [line.name, line.qty, money(line.lineTotal), REASON_LABELS[line.reasonCode] ?? line.reasonCode,
+            line.allocations.map((allocation) => allocation.batchNumber ?? '—').join(' · ') || '—',
+            <div className="space-y-1">{line.allocations.map((allocation) => <div key={allocation.id} className="text-xs">
+              {dispositionStates[allocation.disposition] ?? allocation.disposition}
+              {allocation.disposition === 'quarantined' && !allocation.quarantineDecision && refundAllowed
+                ? <QuarantineDecision returnId={record.return.id} allocationId={allocation.id} qty={allocation.qty} />
+                : allocation.quarantineDecision ? <span className="text-black/60"> · {allocation.quarantineDecision === 'restocked' ? 'رجع للمخزون' : 'اتلفت'}</span> : null}
+            </div>)}</div>])} />
+        <h3 className="font-bold">الاستردادات على المرتجع</h3>
+        <Table columns={['الاسترداد', 'المبلغ', 'الطريقة', 'الحالة', 'الموظف', 'التاريخ', '']}
+          rows={record.refunds.map((refund) => [refund.no, money(refund.amount), refund.method, refundStates[refund.status] ?? refund.status,
+            refund.completedByName ?? refund.createdByName ?? '—', (refund.completedAt ?? refund.createdAt).slice(0, 16).replace('T', ' '),
+            <RefundActions id={refund.id} status={refund.status} />])} />
+      </div>;
+    }
+    const invoiceKey = params.invoice;
+    if (invoiceKey) {
+      const invoice = await invoiceForReturn(invoiceKey);
+      if (!invoice) return <div className="space-y-3"><Link href="/admin?view=returns" className="btn-ghost">رجوع</Link><p className="card p-4">مفيش فاتورة بالرقم ده.</p></div>;
+      return <div className="space-y-4">
+        <Link href="/admin?view=returns" className="btn-ghost">رجوع للمرتجعات</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([['الفاتورة', <bdi dir="ltr">{invoice.no}</bdi>], ['العميل', invoice.customerName ?? 'عميل نقدي'],
+            ['الإجمالي', money(invoice.total)], ['المدفوع', money(invoice.paid)],
+            ['المرتجع', money(invoice.returned)], ['المسترد', money(invoice.refunded)],
+            ['معلّق', money(invoice.pendingRefunds)], ['الحالة', invoice.state]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        {createAllowed ? <CreateReturn invoice={invoice} reasons={[...SALES_RETURN_REASONS]} /> : <p className="card p-4 text-sm">الحساب ده مش مسموح له بتسجيل المرتجعات.</p>}
+      </div>;
+    }
+    const page = Math.max(1, Number(params.page ?? 1) || 1);
+    const result = await listReturns({
+      page, pageSize: 20,
+      search: params.q || undefined,
+      from: params.from || undefined,
+      to: params.to || undefined,
+      refund: (['pending', 'completed', 'none'] as const).find((value) => value === params.refund),
+    });
+    return <div className="space-y-4">
+      <form method="get" action="/admin" className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <input type="hidden" name="view" value="returns" />
+        <label><span className="label">بحث</span><input className="input" name="q" defaultValue={params.q ?? ''} placeholder="رقم الفاتورة أو اسم العميل" /></label>
+        <label><span className="label">من تاريخ</span><input className="input" type="date" dir="ltr" name="from" defaultValue={params.from ?? ''} /></label>
+        <label><span className="label">إلى تاريخ</span><input className="input" type="date" dir="ltr" name="to" defaultValue={params.to ?? ''} /></label>
+        <label><span className="label">الاسترداد</span><select className="input" name="refund" defaultValue={params.refund ?? ''}>
+          <option value="">الكل</option><option value="pending">فيه استرداد معلّق</option><option value="completed">اتردّ فلوسه</option><option value="none">مفيش استرداد</option>
+        </select></label>
+        <div className="flex items-end"><button className="btn-primary w-full">اعرض</button></div>
+      </form>
+      {createAllowed && <form method="get" action="/admin" className="card flex flex-wrap items-end gap-3 p-4">
+        <input type="hidden" name="view" value="returns" />
+        <label className="grow"><span className="label">تسجيل مرتجع من فاتورة</span><input className="input" name="invoice" placeholder="اكتب رقم الفاتورة، مثال INV-12" dir="ltr" /></label>
+        <button className="btn-ghost">افتح الفاتورة</button>
+      </form>}
+      <Table columns={['المرتجع', 'الفاتورة', 'العميل', 'الأصناف', 'القيمة', 'المسترد', 'معلّق', 'الموظف', 'التاريخ', '']}
+        rows={result.returns.map((row) => [<bdi dir="ltr">{row.no}</bdi>, <bdi dir="ltr">{row.invoiceNo}</bdi>, row.customerName ?? 'عميل نقدي',
+          row.items, money(row.total), money(row.refunded), row.pendingRefunds ? <span className="font-bold text-amber-700">{money(row.pendingRefunds)}</span> : money(0),
+          row.staffName ?? '—', row.createdAt.slice(0, 10),
+          <Link className="text-brand-800 underline" href={`/admin?view=returns&return=${encodeURIComponent(row.id)}`}>تفاصيل</Link>])} />
+      <Pager page={page} pages={result.pages} params={{ view: 'returns', q: params.q, from: params.from, to: params.to, refund: params.refund }} />
+    </div>;
+  }
+  if (view === 'refunds') {
+    const status = (['Pending', 'Completed', 'Failed', 'Cancelled'] as const).find((value) => value === params.status);
+    const page = Math.max(1, Number(params.page ?? 1) || 1);
+    const [result, totals] = await Promise.all([
+      listRefunds({ status, page, pageSize: 25 }),
+      query<{ status: string; n: number; amount: number }>('select status, count(*)::int as n, coalesce(sum(amount), 0)::float as amount from pharmacy.refunds group by status'),
+    ]);
+    const total = (state: string) => totals.find((row) => row.status === state);
+    return <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {(['Pending', 'Completed', 'Failed', 'Cancelled'] as const).map((state) => <div className="card p-4" key={state}>
+          <p className="text-xs text-black/60">{refundStates[state]}</p>
+          <strong className="mt-2 block text-lg">{money(total(state)?.amount ?? 0)}</strong>
+          <span className="text-xs text-black/60">{total(state)?.n ?? 0} عملية</span>
+        </div>)}
+      </div>
+      <div className="flex flex-wrap gap-2 text-sm">
+        <Link className={status ? 'btn-ghost' : 'btn-primary'} href="/admin?view=refunds">الكل</Link>
+        {(['Pending', 'Completed', 'Failed', 'Cancelled'] as const).map((state) =>
+          <Link key={state} className={status === state ? 'btn-primary' : 'btn-ghost'} href={`/admin?view=refunds&status=${state}`}>{refundStates[state]}</Link>)}
+      </div>
+      <Table columns={['الاسترداد', 'الفاتورة', 'المرتجع', 'المبلغ', 'الطريقة', 'الحالة', 'الموظف', 'التاريخ', '']}
+        rows={result.refunds.map((refund) => [<bdi dir="ltr">{refund.no}</bdi>, <bdi dir="ltr">{refund.invoiceNo}</bdi>,
+          <Link className="text-brand-800 underline" href={`/admin?view=returns&return=${encodeURIComponent(refund.returnId)}`}><bdi dir="ltr">{refund.returnNo}</bdi></Link>,
+          money(refund.amount), refund.method,
+          <span className={refund.status === 'Pending' ? 'font-bold text-amber-700' : refund.status === 'Completed' ? 'font-bold text-green-700' : 'text-black/60'}>
+            {refundStates[refund.status] ?? refund.status}
+          </span>,
+          refund.completedByName ?? refund.createdByName ?? '—', (refund.completedAt ?? refund.createdAt).slice(0, 16).replace('T', ' '),
+          <RefundActions id={refund.id} status={refund.status} />])} />
+      <Pager page={page} pages={result.pages} params={{ view: 'refunds', status }} />
+      <p className="text-xs text-black/60">المبلغ المعلّق مش محسوب كفلوس اترجعت. الحالة بتتحول لـ«تم» بس لما موظف يقر إن المبلغ خرج فعلًا من الدرج أو المحفظة.</p>
+    </div>;
+  }
   if (view === 'purchases') {
     const edit = can(staff, 'medicine.create');
+    const detailId = params.purchase;
+    if (detailId) {
+      const [head] = await query<{ id: string; no: string; supplier: string | null; expected: string | null; status: string; total: number }>(
+        `select p.id, p.no, s.name as supplier, p.expected::text as expected, p.status, p.total::float as total
+           from pharmacy.purchases p left join pharmacy.suppliers s on s.id = p.supplier_id where p.id = $1`, [detailId]);
+      if (!head) return <p className="card p-4">طلب الشراء مش موجود.</p>;
+      const [items, receipts, returnable] = await Promise.all([
+        query<{ id: string; name: string; ordered: number; received: number; remaining: number; cost: number; batch_number: string | null; expiry_date: string | null }>(
+          `select id::text as id, name, qty as ordered, received_quantity as received, greatest(qty - received_quantity, 0) as remaining,
+                  cost::float as cost, batch_number, expiry_date::text as expiry_date
+             from pharmacy.purchase_items where purchase_id = $1 order by id`, [head.id]),
+        listReceipts(head.id),
+        purchaseForReturn(head.id),
+      ]);
+      const receiveAllowed = can(staff, 'purchase.receive');
+      const returnAllowed = can(staff, 'purchase.return.create');
+      return <div className="space-y-4">
+        <Link href="/admin?view=purchases" className="btn-ghost">رجوع للمشتريات</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([['طلب الشراء', <bdi dir="ltr">{head.no}</bdi>], ['المورد', head.supplier ?? 'مش محدد'],
+            ['متوقع', head.expected ?? 'مش محدد'], ['الحالة', states[head.status] ?? head.status],
+            ['الإجمالي المطلوب', money(head.total)],
+            ['المستلم بالقيمة', money(receipts.reduce((sum, receipt) => sum + receipt.total, 0))],
+            ['عدد التسليمات', receipts.length],
+            ['المتبقي', items.reduce((sum, item) => sum + item.remaining, 0)]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        <h3 className="font-bold">الكميات</h3>
+        <Table columns={['الصنف', 'المطلوب', 'المستلم', 'المتبقي', 'سعر الوحدة', 'دفعة الطلب', 'صلاحية الطلب']}
+          rows={items.map((item) => [item.name, item.ordered,
+            <span className="font-bold">{item.received}</span>,
+            <span className={item.remaining > 0 ? 'font-bold text-amber-700' : 'text-green-700'}>{item.remaining}</span>,
+            money(item.cost), <bdi dir="ltr">{item.batch_number ?? '—'}</bdi>, item.expiry_date ?? '—'])} />
+        {receiveAllowed && head.status !== 'Received' && <ReceiveDelivery purchaseId={head.id} purchaseNo={head.no} items={items.map((item) => ({
+          id: item.id, name: item.name, ordered: item.ordered, received: item.received, remaining: item.remaining,
+          cost: item.cost, batchNumber: item.batch_number, expiryDate: item.expiry_date,
+        }))} />}
+        <h3 className="font-bold">سجل التسليمات</h3>
+        <Table columns={['التسليم', 'المرجع', 'القيمة', 'الموظف', 'التاريخ', 'التفاصيل']}
+          rows={receipts.map((receipt) => [<bdi dir="ltr">{receipt.no}</bdi>, receipt.reference ?? '—', money(receipt.total),
+            receipt.staffName ?? '—', receipt.receivedAt.slice(0, 16).replace('T', ' '),
+            <span className="text-xs text-black/60">{receipt.lines.map((line) => `${line.name} ${line.qty}`).join(' · ')}</span>])} />
+        {returnAllowed && returnable && <PurchaseReturnForm purchase={returnable} reasons={[...PURCHASE_RETURN_REASONS]} />}
+      </div>;
+    }
     const [rows, suppliers, items] = await Promise.all([
-      query<{id:string; no:string; supplier:string | null; day:string; expected:string | null; status:string; total:number; paid:number}>(
-        `select p.id, p.no, s.name as supplier, p.created_at::text as day, p.expected::text, p.status, p.total::float, p.paid::float
-          from pharmacy.purchases p left join pharmacy.suppliers s on s.id=p.supplier_id order by p.created_at desc limit 100`),
+      query<{id:string; no:string; supplier:string | null; day:string; expected:string | null; status:string; total:number; received:number; remaining:number}>(
+        `select p.id, p.no, s.name as supplier, p.created_at::text as day, p.expected::text, p.status, p.total::float,
+                coalesce(rec.value, 0)::float as received,
+                greatest(p.total - coalesce(rec.value, 0), 0)::float as remaining
+           from pharmacy.purchases p left join pharmacy.suppliers s on s.id=p.supplier_id
+           left join (select r.purchase_id, sum(ri.line_total)::numeric as value from pharmacy.purchase_receipt_items ri
+                        join pharmacy.purchase_receipts r on r.id = ri.receipt_id group by r.purchase_id) rec on rec.purchase_id = p.id
+          order by p.created_at desc limit 100`),
       edit ? query<{id:string; name:string}>('select id,name from pharmacy.suppliers order by name') : [],
       edit ? query<{id:string; name:string; buy:number}>('select id,name,buy::float as buy from pharmacy.medicines where active order by name') : [],
     ]);
     return <div className="space-y-4">{edit && <PurchaseForm suppliers={suppliers} items={items} />}
-      <Table columns={['طلب الشراء','المورد','التاريخ','متوقع','الحالة','الإجمالي','المدفوع', ...(edit ? ['الإجراء'] : [])]}
-        rows={rows.map((row) => [row.no,row.supplier ?? 'مش محدد',row.day,row.expected ?? 'مش محدد',states[row.status] ?? row.status,money(row.total),money(row.paid),
-          ...(edit ? [receivable.has(row.status) ? <ReceivePurchase id={row.id} /> : <span className="text-xs text-black/60">—</span>] : [])])} /></div>;
+      <Table columns={['طلب الشراء','المورد','التاريخ','متوقع','الحالة','الإجمالي','المستلم','المتبقي','']}
+        rows={rows.map((row) => [<bdi dir="ltr">{row.no}</bdi>,row.supplier ?? 'مش محدد',row.day,row.expected ?? 'مش محدد',
+          states[row.status] ?? row.status,money(row.total),money(row.received),
+          <span className={row.remaining > 0 ? 'font-bold text-amber-700' : 'text-green-700'}>{money(row.remaining)}</span>,
+          <Link className="text-brand-800 underline" href={`/admin?view=purchases&purchase=${encodeURIComponent(row.id)}`}>استلام وتفاصيل</Link>])} /></div>;
   }
   if (view === 'suppliers') {
-    const rows = await query<{name:string; terms:string | null; balance:number; last_order:string | null}>('select name, terms, balance::float, last_order::text from pharmacy.suppliers order by name limit 300');
-    return <Table columns={['المورد','الشروط','الرصيد','آخر طلب']} rows={rows.map((row) => [row.name,row.terms ?? 'مش محدد',money(row.balance),row.last_order ?? 'لسه مفيش طلبات'])} />;
+    const summary = await supplierSummary();
+    const detailId = params.supplier;
+    if (detailId) {
+      const supplier = summary.find((row) => row.id === detailId);
+      if (!supplier) return <p className="card p-4">المورد مش موجود.</p>;
+      const [ledger, payments, outstanding] = await Promise.all([
+        listLedger(detailId, 1, 100),
+        listPayments(detailId, { pageSize: 50 }),
+        outstandingPurchases(detailId),
+      ]);
+      const payAllowed = can(staff, 'supplier.payment.create');
+      const openPurchases = outstanding.filter((purchase) => purchase.remaining > 0);
+      return <div className="space-y-4">
+        <Link href="/admin?view=suppliers" className="btn-ghost">رجوع للموردين</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([['المورد', supplier.name], ['الشروط', supplier.terms ?? 'مش محدد'],
+            ['المستحق للمورد', money(supplier.ledgerBalance)], ['إجمالي المشتريات المستلمة', money(supplier.purchased)],
+            ['إجمالي المدفوع', money(supplier.paid)], ['إجمالي المرتجعات', money(supplier.returned)],
+            ['عدد طلبات الشراء', supplier.purchases], ['آخر طلب', supplier.lastOrder ?? 'لسه مفيش طلبات']] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        {payAllowed && <SupplierPaymentForm supplierId={supplier.id} outstanding={openPurchases.map((purchase) => ({ id: purchase.id, no: purchase.no, remaining: purchase.remaining }))} />}
+        <h3 className="font-bold">المدفوعات</h3>
+        <Table columns={['الدفعة', 'المبلغ', 'الطريقة', 'طلب الشراء', 'المرجع', 'الموظف', 'التاريخ']}
+          rows={payments.payments.map((payment) => [<bdi dir="ltr">{payment.no}</bdi>, money(payment.amount), payment.method,
+            payment.purchaseNo ?? 'دفعة عامة', payment.reference ?? '—', payment.staffName ?? '—', payment.createdAt.slice(0, 16).replace('T', ' ')])} />
+        <h3 className="font-bold">طلبات الشراء والمتبقي</h3>
+        <Table columns={['طلب الشراء', 'المتوقع', 'المستلم بالقيمة', 'المدفوع', 'المرتجع', 'المتبقي']}
+          rows={outstanding.map((purchase) => [<bdi dir="ltr">{purchase.no}</bdi>, purchase.expected ?? 'مش محدد',
+            money(purchase.received), money(purchase.paid), money(purchase.returned),
+            <span className={purchase.remaining > 0 ? 'font-bold text-amber-700' : 'text-green-700'}>{money(purchase.remaining)}</span>])} />
+        <h3 className="font-bold">كشف حساب المورد</h3>
+        <Table columns={['الحركة', 'المبلغ', 'المرجع', 'ملاحظات', 'الموظف', 'التاريخ']}
+          rows={ledger.entries.map((entry) => [LEDGER_LABELS[entry.kind] ?? entry.kind,
+            <span className={entry.amount >= 0 ? 'font-bold' : 'font-bold text-green-700'} dir="ltr">{money(entry.amount)}</span>,
+            entry.referenceId ? <bdi dir="ltr" className="text-xs">{entry.referenceType} · {entry.referenceId}</bdi> : '—',
+            entry.note ?? '—', entry.staffName ?? '—', entry.createdAt.slice(0, 16).replace('T', ' ')])} />
+        <p className="text-xs text-black/60">الرصيد بيتحسب من كشف الحساب: المشتريات المستلمة بتزيد المستحق، والمدفوعات والمرتجعات بتنقصه. الرصيد الافتتاحي بيمثّل رصيد المورد وقت ترقية النظام.</p>
+      </div>;
+    }
+    return <Table columns={['المورد', 'الشروط', 'المستحق', 'المشتريات', 'المدفوع', 'المرتجعات', 'آخر طلب', '']}
+      rows={summary.map((row) => [
+        <Link className="font-semibold text-brand-800 underline" href={`/admin?view=suppliers&supplier=${encodeURIComponent(row.id)}`}>{row.name}</Link>,
+        row.terms ?? 'مش محدد', money(row.ledgerBalance), money(row.purchased), money(row.paid), money(row.returned),
+        row.lastOrder ?? 'لسه مفيش طلبات',
+        <Link className="text-brand-800 underline" href={`/admin?view=suppliers&supplier=${encodeURIComponent(row.id)}`}>كشف الحساب</Link>])} />;
+  }
+  if (view === 'supplier-returns') {
+    const detailId = params.return;
+    if (detailId) {
+      const record = await getPurchaseReturn(detailId);
+      if (!record) return <p className="card p-4">مرتجع المورد مش موجود.</p>;
+      return <div className="space-y-4">
+        <Link href="/admin?view=supplier-returns" className="btn-ghost">رجوع لمرتجعات الموردين</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([['رقم المرتجع', <bdi dir="ltr">{record.return.no}</bdi>],
+            ['طلب الشراء', <Link className="text-brand-800 underline" href={`/admin?view=purchases&purchase=${encodeURIComponent(record.return.purchaseId)}`}><bdi dir="ltr">{record.return.purchaseNo}</bdi></Link>],
+            ['المورد', record.return.supplierName ?? '—'],
+            ['السبب', REASON_LABELS[record.return.reasonCode] ?? record.return.reasonCode],
+            ['قيمة الرصيد', money(record.return.total)], ['الموظف', record.return.staffName ?? '—'],
+            ['التاريخ', record.return.createdAt.slice(0, 16).replace('T', ' ')], ['ملاحظات', record.return.notes ?? '—']] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        <Table columns={['الصنف', 'الكمية', 'سعر الوحدة', 'القيمة', 'الدفعة', 'الصلاحية']}
+          rows={record.lines.map((line) => [line.name, line.qty, money(line.unitCost), money(line.lineTotal),
+            <bdi dir="ltr">{line.batchNumber ?? '—'}</bdi>, line.expiryDate ?? '—'])} />
+      </div>;
+    }
+    const purchaseId = params.purchase;
+    if (purchaseId) {
+      const purchase = await purchaseForReturn(purchaseId);
+      if (!purchase) return <div className="space-y-3"><Link href="/admin?view=supplier-returns" className="btn-ghost">رجوع</Link><p className="card p-4">طلب الشراء مش موجود.</p></div>;
+      return <div className="space-y-4">
+        <Link href="/admin?view=supplier-returns" className="btn-ghost">رجوع لمرتجعات الموردين</Link>
+        <div className="card grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+          {([['طلب الشراء', <bdi dir="ltr">{purchase.no}</bdi>], ['المورد', purchase.supplierName ?? '—'],
+            ['الحالة', states[purchase.status] ?? purchase.status]] as [string, React.ReactNode][]).map(([label, value]) =>
+            <div key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-1 block">{value}</strong></div>)}
+        </div>
+        <PurchaseReturnForm purchase={purchase} reasons={[...PURCHASE_RETURN_REASONS]} />
+      </div>;
+    }
+    const page = Math.max(1, Number(params.page ?? 1) || 1);
+    const [result, purchases] = await Promise.all([
+      listPurchaseReturns(page, 25),
+      can(staff, 'purchase.return.create')
+        ? query<{ id: string; no: string; supplier: string | null }>(
+          `select p.id, p.no, s.name as supplier from pharmacy.purchases p left join pharmacy.suppliers s on s.id = p.supplier_id
+            where p.supplier_id is not null order by p.created_at desc limit 100`)
+        : Promise.resolve([]),
+    ]);
+    return <div className="space-y-4">
+      {purchases.length > 0 && <form method="get" action="/admin" className="card flex flex-wrap items-end gap-3 p-4">
+        <input type="hidden" name="view" value="supplier-returns" />
+        <label className="grow"><span className="label">مرتجع جديد من طلب شراء</span>
+          <select className="input" name="purchase" defaultValue="">
+            <option value="">اختار طلب الشراء</option>
+            {purchases.map((purchase) => <option key={purchase.id} value={purchase.id}>{purchase.no} · {purchase.supplier ?? 'بدون مورد'}</option>)}
+          </select></label>
+        <button className="btn-ghost">افتح الطلب</button>
+      </form>}
+      <Table columns={['المرتجع', 'طلب الشراء', 'المورد', 'السبب', 'القيمة', 'الموظف', 'التاريخ', '']}
+        rows={result.returns.map((row) => [<bdi dir="ltr">{row.no}</bdi>,
+          <Link className="text-brand-800 underline" href={`/admin?view=purchases&purchase=${encodeURIComponent(row.purchaseId)}`}><bdi dir="ltr">{row.purchaseNo}</bdi></Link>,
+          row.supplierName ?? '—', REASON_LABELS[row.reasonCode] ?? row.reasonCode, money(row.total),
+          row.staffName ?? '—', row.createdAt.slice(0, 10),
+          <Link className="text-brand-800 underline" href={`/admin?view=supplier-returns&return=${encodeURIComponent(row.id)}`}>تفاصيل</Link>])} />
+    </div>;
+  }
+  if (view === 'reconcile') {
+    const [stockDrift, supplierDrift, invoiceDrift, refundDrift, receivedDrift, negativeBatches] = await Promise.all([
+      query<{ name: string; cache: number; batches: number }>(
+        `select m.name, m.qty as cache, coalesce(sum(b.available_quantity), 0)::int as batches
+           from pharmacy.medicines m left join pharmacy.medicine_batches b on b.medicine_id = m.id
+          where m.active group by m.id having m.qty <> coalesce(sum(b.available_quantity), 0) order by m.name limit 50`),
+      query<{ name: string; cache: number; ledger: number }>(
+        `select s.name, s.balance::float as cache, coalesce(sum(e.amount), 0)::float as ledger
+           from pharmacy.suppliers s left join pharmacy.supplier_ledger_entries e on e.supplier_id = s.id
+          group by s.id having s.balance <> coalesce(sum(e.amount), 0) order by s.name limit 50`),
+      query<{ no: string; total: number; computed: number; lines: number }>(
+        `select i.no, i.total::float as total, (i.subtotal - i.discount + i.vat)::float as computed,
+                coalesce((select sum(it.line_total) from pharmacy.invoice_items it where it.invoice_id = i.id), 0)::float as lines
+           from pharmacy.invoices i
+          where abs(i.total - (i.subtotal - i.discount + i.vat)) > 0.01
+             or abs(i.subtotal - coalesce((select sum(it.line_total) from pharmacy.invoice_items it where it.invoice_id = i.id), 0)) > 0.01
+          order by i.created_at desc limit 50`),
+      query<{ no: string; refunded: number; returned: number }>(
+        `select i.no,
+                coalesce((select sum(f.amount) from pharmacy.refunds f where f.invoice_id = i.id and f.status = 'Completed'), 0)::float as refunded,
+                coalesce((select sum(si.line_total) from pharmacy.sales_return_items si
+                            join pharmacy.sales_returns sr on sr.id = si.return_id where sr.invoice_id = i.id), 0)::float as returned
+           from pharmacy.invoices i
+          where coalesce((select sum(f.amount) from pharmacy.refunds f where f.invoice_id = i.id and f.status = 'Completed'), 0)
+              > coalesce((select sum(si.line_total) from pharmacy.sales_return_items si
+                            join pharmacy.sales_returns sr on sr.id = si.return_id where sr.invoice_id = i.id), 0) + 0.01
+          order by i.created_at desc limit 50`),
+      query<{ no: string; name: string; received: number; receipts: number }>(
+        `select p.no, i.name, i.received_quantity as received, coalesce(sum(ri.qty), 0)::int as receipts
+           from pharmacy.purchase_items i join pharmacy.purchases p on p.id = i.purchase_id
+           left join pharmacy.purchase_receipt_items ri on ri.purchase_item_id = i.id
+          group by i.id, p.no, i.name, i.received_quantity having i.received_quantity <> coalesce(sum(ri.qty), 0) limit 50`),
+      query<{ batch_number: string; name: string; available: number }>(
+        `select b.batch_number, m.name, b.available_quantity as available from pharmacy.medicine_batches b
+           join pharmacy.medicines m on m.id = b.medicine_id where b.available_quantity < 0 limit 50`),
+    ]);
+    const clean = !stockDrift.length && !supplierDrift.length && !invoiceDrift.length && !refundDrift.length && !receivedDrift.length && !negativeBatches.length;
+    return <div className="space-y-5">
+      <p className="card p-4 text-sm">{clean
+        ? 'كل الأرقام متطابقة: مخزون الأصناف = مجموع الدفعات، رصيد كل مورد = كشف حسابه، وإجماليات الفواتير والاستردادات والمستلم متسقة.'
+        : 'فيه فروق محتاجة مراجعة. الجداول تحت بتعرضها زي ما هي، والنظام مش بيصلّحها تلقائيًا.'}</p>
+      <section className="space-y-2"><h3 className="font-bold">مخزون الصنف مقابل مجموع الدفعات</h3>
+        <Table columns={['الصنف', 'المخزون المسجّل', 'مجموع الدفعات']} rows={stockDrift.map((row) => [row.name, row.cache, row.batches])} /></section>
+      <section className="space-y-2"><h3 className="font-bold">رصيد المورد مقابل كشف الحساب</h3>
+        <Table columns={['المورد', 'الرصيد المسجّل', 'كشف الحساب']} rows={supplierDrift.map((row) => [row.name, money(row.cache), money(row.ledger)])} /></section>
+      <section className="space-y-2"><h3 className="font-bold">إجماليات الفواتير</h3>
+        <Table columns={['الفاتورة', 'الإجمالي', 'المحسوب', 'مجموع البنود']} rows={invoiceDrift.map((row) => [<bdi dir="ltr">{row.no}</bdi>, money(row.total), money(row.computed), money(row.lines)])} /></section>
+      <section className="space-y-2"><h3 className="font-bold">استردادات أكبر من قيمة المرتجعات</h3>
+        <Table columns={['الفاتورة', 'المسترد', 'قيمة المرتجعات']} rows={refundDrift.map((row) => [<bdi dir="ltr">{row.no}</bdi>, money(row.refunded), money(row.returned)])} /></section>
+      <section className="space-y-2"><h3 className="font-bold">المستلم على بنود الشراء مقابل التسليمات</h3>
+        <Table columns={['طلب الشراء', 'الصنف', 'المسجّل مستلم', 'مجموع التسليمات']} rows={receivedDrift.map((row) => [<bdi dir="ltr">{row.no}</bdi>, row.name, row.received, row.receipts])} /></section>
+      <section className="space-y-2"><h3 className="font-bold">دفعات بكمية سالبة</h3>
+        <Table columns={['الصنف', 'الدفعة', 'الكمية']} rows={negativeBatches.map((row) => [row.name, <bdi dir="ltr">{row.batch_number}</bdi>, row.available])} /></section>
+    </div>;
   }
   if (view === 'sales') {
     const rows = await query<{no:string; total:number; payment:string; status:string; day:string}>("select no, total::float, payment, status, (created_at at time zone 'Africa/Cairo')::date::text as day from pharmacy.invoices order by created_at desc limit 100");

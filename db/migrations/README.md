@@ -12,6 +12,16 @@ Each migration is written to be safe on a live database and safe to re-run: it a
 | --- | --- |
 | `0001_stock_movements.sql` | Creates `pharmacy.stock_movements` with its indexes and constraints, adds `received_at` and `received_by` to `pharmacy.purchases`, and writes one `OPENING_BALANCE` movement per medicine with stock. |
 | `0002_medicine_batches.sql` | Creates `pharmacy.medicine_batches`, adds `batch_id` to movements (and the batch column to its duplicate-protection indexes) and batch details to `pharmacy.purchase_items`, and gives every medicine one `OPENING` batch with the stock it already had. No quantity changes and no new movement. |
+| `0003_returns_payments.sql` | Creates the returns, refunds, supplier ledger, supplier payment, purchase return and purchase receipt tables with their indexes and constraints, adds `received_quantity` and `returned_quantity` to `pharmacy.purchase_items`, sets `received_quantity = qty` on purchases already marked `Received`, and writes one `OPENING` supplier ledger entry per supplier equal to the balance it already carried. No stock changes and no quantity changes. |
+
+Order for a database that is still on the pre-Phase-2 schema: `0001`, then `0002`, then `0003`, checking after each one. After `0003`:
+
+```sql
+select id, balance, (select coalesce(sum(amount),0) from pharmacy.supplier_ledger_entries e where e.supplier_id = s.id) as ledger
+  from pharmacy.suppliers s;                                             -- balance and ledger must match
+select count(*) from pharmacy.purchase_items where received_quantity <> qty
+  and purchase_id in (select id from pharmacy.purchases where status = 'Received');  -- must be 0
+```
 
 To verify after running:
 

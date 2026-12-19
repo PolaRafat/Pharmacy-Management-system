@@ -2,7 +2,7 @@
 
 Work inspected but not built in the stock-movement phase. Each item lists what exists today and what a safe implementation needs. Batches and expiry are done (migration `0002`). Ordered by how much the remaining gaps affect trust in the numbers.
 
-## 1. Credit invoices and a payment ledger
+## 1. Credit invoices and a payment ledger  _(done in Phase 3 for supplier-side ledgers; customer partial payments still open)_
 
 Today: a credit sale is written with `invoices.status = 'Unpaid'` and nothing else. There is no amount-paid column, no due date and no way to settle an invoice, so "unpaid" only means "not paid at the counter". Eleven invoices created before this phase are `Credit` with status `Paid`; they are left untouched because a pharmacist may have settled them later. The correction statement for those rows, if ever wanted, is:
 
@@ -28,7 +28,7 @@ Today: `pharmacy.activity` is a display feed with only `kind`, English text and 
 
 Needed: an append-only `audit_log` written in the same transaction as the change: actor, action, entity type and id, before/after JSON, IP, time. Staff, price, permission and invoice changes should all use it.
 
-## 4. Customer returns and refunds
+## 4. Customer returns and refunds  _(done in Phase 3)_
 
 Today: `invoices.status` allows `Refunded` but nothing sets it; there is no return flow, and the `CUSTOMER_RETURN` movement type is reserved and unused. The ledger now records the batch behind every sold unit, so a future return can be pointed at the original batch instead of guessing; a returned item must go back only when it is still sellable, and never into expired stock.
 
@@ -40,7 +40,7 @@ Today: `pharmacy.customer_phone_codes` exists (`phone`, `code_hash`, `expires_at
 
 Needed: an issue endpoint with per-phone and per-IP rate limits, a six-digit code stored only as a hash with a short expiry and an attempt counter, a verify endpoint that marks `phone_verified` and `verified_at`, and a rule for what an unverified account may not do. Do not describe accounts as verified before this exists.
 
-## 6. Supplier payments and purchase orders
+## 6. Supplier payments and purchase orders  _(done in Phase 3: ledger, payments, purchase returns, partial receiving)_
 
 Today: `purchases.paid` exists but is never written; receiving adds the full total to `suppliers.balance`. There is no partial receiving even though `Partially received` appears as a legacy status.
 
