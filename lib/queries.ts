@@ -1,4 +1,4 @@
-import { query } from './db';
+import { one, query } from './db';
 import type { Category, Product } from './types';
 
 interface ProductRow extends Omit<Product, 'inStock'> {}
@@ -17,4 +17,22 @@ export async function listProducts(): Promise<Product[]> {
 
 export async function listCategories(): Promise<Category[]> {
   return query<Category>('select id, name_en, name_ar from pharmacy.categories order by name_en');
+}
+
+export interface PharmacySettings {
+  name: string;
+  branch: string;
+  phone: string;
+  email: string;
+  address: string;
+  license: string;
+}
+
+export async function getPharmacySettings(): Promise<PharmacySettings> {
+  const row = await one<PharmacySettings>(
+    `select value->>'name' as name, value->>'branch' as branch, value->>'phone' as phone,
+            value->>'email' as email, value->>'address' as address, value->>'license' as license
+       from pharmacy.settings where key='pharmacy'`,
+  );
+  return row ?? { name: 'Pharmacy', branch: '', phone: '', email: '', address: '', license: '' };
 }

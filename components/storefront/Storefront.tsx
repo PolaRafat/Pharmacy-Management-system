@@ -9,6 +9,7 @@ interface Props {
   products: Product[];
   categories: Category[];
   delivery: DeliveryRules;
+  pharmacy: { name: string; branch: string; phone: string; email: string; address: string; license: string };
 }
 
 interface Customer {
@@ -37,7 +38,7 @@ const STATUS_AR: Record<string, string> = {
   cancelled: 'اتلغى',
 };
 
-export function Storefront({ products, categories, delivery }: Props) {
+export function Storefront({ products, categories, delivery, pharmacy }: Props) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [panel, setPanel] = useState<Panel>('none');
   const [query, setQuery] = useState('');
@@ -231,86 +232,233 @@ export function Storefront({ products, categories, delivery }: Props) {
                 </div>
   );
 
+  const CAT_LABEL: Record<string, string> = {
+    otc: 'أدوية بدون وصفة',
+    supply: 'مستلزمات طبية',
+    vit: 'فيتامينات ومكملات',
+  };
+  const catTiles = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const product of products) {
+      if (product.cat) counts.set(product.cat, (counts.get(product.cat) ?? 0) + 1);
+    }
+    const known = categories
+      .filter((cat) => counts.has(cat.id))
+      .map((cat) => ({ id: cat.id, label: cat.name_ar, count: counts.get(cat.id) ?? 0 }));
+    const extra = [...counts.keys()]
+      .filter((id) => !categories.some((cat) => cat.id === id))
+      .map((id) => ({ id, label: CAT_LABEL[id] ?? id, count: counts.get(id) ?? 0 }));
+    return [...known, ...extra].sort((a, b) => b.count - a.count);
+  }, [products, categories]);
+  const inStock = products.filter((product) => product.inStock);
+  const featured = inStock.slice(0, 8);
+  const cartSubtotal = totals.subtotal;
+
+  const searchBox = (extra: string) => (
+    <label className={`relative block ${extra}`}>
+      <span className="sr-only">بحث في المنتجات</span>
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        className="input h-11 pe-10 text-sm"
+        placeholder="دوّر على دوا أو قسم…"
+        aria-label="بحث في المنتجات"
+      />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-3 grid place-items-center text-black/35">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.2-3.2" /></svg>
+      </span>
+    </label>
+  );
+
   return (
-    <div className="min-h-screen">
-      <div className="bg-ink px-4 py-2 text-center text-xs text-brand-100">
+    <div className="min-h-screen bg-white">
+      <div className="bg-ink px-4 py-2 text-center text-[11px] leading-relaxed text-brand-100 sm:text-xs">
         ده نموذج تجريبي، مش صيدلية حقيقية. متكتبش بياناتك الحقيقية: النموذج بيحفظ رقم مقنّع ومش بيحفظ العنوان خالص.
       </div>
 
-      <header className="sticky top-0 z-20 border-b border-black/5 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-lg font-bold text-white">+</span>
-            <div>
-              <p className="text-sm font-bold leading-tight">Pharmacy</p>
-              <p className="text-[11px] text-black/50">قالب موقع صيدلية</p>
-            </div>
-          </div>
-          <div className="mx-auto hidden max-w-sm flex-1 md:block">
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="input"
-              placeholder="دوّر على دوا أو قسم…"
-              aria-label="بحث"
-            />
-          </div>
-          <button type="button" className="btn-ghost" onClick={() => setPanel('account')}>
-            حسابي
+      <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
+        <div className="sf-container flex items-center gap-3 py-3">
+          <a href="#top" className="flex shrink-0 items-center gap-2.5">
+            <span aria-hidden="true" className="grid size-10 place-items-center rounded-control bg-brand-600 text-white">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 21s7-4.6 7-10a7 7 0 1 0-14 0c0 5.4 7 10 7 10Z" /><path d="M12 8v6M9 11h6" />
+              </svg>
+            </span>
+            <span className="leading-tight">
+              <span className="block text-sm font-bold">{pharmacy.name}</span>
+              <span className="block text-[11px] text-black/50">{pharmacy.branch || 'صيدلية'}</span>
+            </span>
+          </a>
+
+          <nav aria-label="التنقل الرئيسي" className="mx-auto hidden items-center gap-1 lg:flex">
+            <a className="rounded-control px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-brand-50 hover:text-brand-800" href="#categories">الأقسام</a>
+            <a className="rounded-control px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-brand-50 hover:text-brand-800" href="#products">كل المنتجات</a>
+            <button type="button" className="rounded-control px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-brand-50 hover:text-brand-800" onClick={() => setPanel('account')}>طلباتي</button>
+            <a className="rounded-control px-3 py-2 text-sm font-semibold text-black/70 transition hover:bg-brand-50 hover:text-brand-800" href="#contact">تواصل معانا</a>
+          </nav>
+
+          <div className="ms-auto hidden w-full max-w-xs md:block lg:ms-0">{searchBox('')}</div>
+
+          <button type="button" className="btn-secondary btn-sm ms-auto gap-1.5 lg:ms-0" onClick={() => setPanel('account')} aria-label="حسابي">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+            <span className="hidden sm:inline">{customer ? 'حسابي' : 'دخول'}</span>
           </button>
-          <button type="button" className="btn-primary" onClick={() => setPanel('cart')}>
-            السلة {count > 0 ? <span className="rounded-full bg-white/20 px-2 text-xs">{count}</span> : null}
+
+          <button type="button" className="btn-primary btn-sm gap-2" onClick={() => setPanel('cart')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.2a2 2 0 0 0 2-1.6L21 8H7" /><circle cx="10.5" cy="20" r="1.2" /><circle cx="18" cy="20" r="1.2" /></svg>
+            <span>السلة</span>
+            {count > 0 ? <span className="rounded-full bg-white/25 px-1.5 text-[11px] leading-5">{count}</span> : null}
+            {cartSubtotal > 0 ? <span className="hidden text-[11px] font-normal text-white/90 sm:inline">{money(cartSubtotal)}</span> : null}
           </button>
         </div>
+        <div className="sf-container pb-3 md:hidden">{searchBox('')}</div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-24">
-        <section className="grid items-center gap-6 py-8 md:grid-cols-2">
-          <div>
-            <p className="mb-2 inline-flex rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-800">
-              مفتوح لحد ٢ بالليل · فرع ٢٤ ساعة
-            </p>
-            <h1 className="text-3xl font-bold leading-tight md:text-4xl">الدوا يوصلك البيت</h1>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-black/60">
-              تصفّح المنتجات وجرّب السلة وإتمام الطلب. مفيش توصيل أو دفع حقيقي.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <a href="#products" className="btn-primary">شوف الأقسام</a>
-              <button type="button" className="btn-ghost" onClick={() => setPanel('cart')}>السلة</button>
+      <main id="top">
+        <section className="sf-container pt-8 sm:pt-12">
+          <div className="grid items-center gap-8 lg:grid-cols-[1.02fr_0.98fr] lg:gap-12">
+            <div>
+              <span className="sf-eyebrow">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-brand-500" />
+                توصيل في أسيوط خلال {rules.minutes} دقيقة
+              </span>
+              <h1 className="sf-h1 mt-4">
+                الدوا اللي محتاجه
+                <span className="block text-brand-700">يوصلك لحد البيت</span>
+              </h1>
+              <p className="sf-lead mt-4 max-w-lg">
+                اطلب من كتالوج الصيدلية أونلاين بنفس أسعار الفرع، واختار الدفع عند الاستلام.
+                {' '}النموذج تجريبي: مفيش توصيل ولا دفع حقيقي، والبيانات كلها للعرض.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href="#products" className="btn-primary px-5 py-2.5">اتسوق دلوقتي</a>
+                <a href="#categories" className="btn-secondary px-5 py-2.5">شوف الأقسام</a>
+              </div>
+              <dl className="mt-8 grid max-w-lg grid-cols-3 gap-4 border-t border-line pt-5">
+                <div>
+                  <dt className="text-[11px] text-black/50">أصناف متوفرة</dt>
+                  <dd className="num mt-1 text-lg font-bold">{inStock.length}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-black/50">التوصيل</dt>
+                  <dd className="mt-1 text-lg font-bold">{money(rules.fee)}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] text-black/50">الحد الأدنى</dt>
+                  <dd className="mt-1 text-lg font-bold">{money(rules.minOrder)}</dd>
+                </div>
+              </dl>
             </div>
-          </div>
-          <div className="card relative isolate overflow-hidden bg-ink p-5 text-white">
-            <Image src="/photos/hero.jpg" alt="" fill sizes="(max-width: 767px) 100vw, 50vw" priority className="-z-20 object-cover" />
-            <div className="absolute inset-0 -z-10 bg-ink/85" />
-            <p className="text-xs font-semibold text-brand-100">مثال لفرع في النموذج</p>
-            <p className="mt-1 text-lg font-bold">فرع ٣ · المنطقة ٣</p>
-            <p className="mt-1 text-sm text-brand-100">● شغال ٢٤ ساعة · مفتوح ٢٤ ساعة</p>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] text-black/60">
-              <div className="rounded-xl bg-brand-50 px-2 py-3">توصيل ٤٥ دقيقة</div>
-              <div className="rounded-xl bg-brand-50 px-2 py-3">دفع عند الاستلام</div>
-              <div className="rounded-xl bg-brand-50 px-2 py-3">بيانات تجريبية</div>
+
+            <div className="relative">
+              <div className="relative aspect-[5/4] max-h-[300px] overflow-hidden rounded-card border border-line bg-brand-50 sm:aspect-[16/10] sm:max-h-[360px] lg:aspect-[5/4] lg:max-h-none">
+                <Image src="/photos/hero.jpg" alt="صيدلية — صورة توضيحية" fill priority sizes="(max-width: 1023px) 100vw, 48vw" className="object-cover" />
+              </div>
+              <div className="absolute -bottom-4 start-4 rounded-card border border-line bg-white px-4 py-3 shadow-card">
+                <p className="text-[11px] text-black/50">متاح للطلب دلوقتي</p>
+                <p className="num mt-0.5 text-base font-bold">{inStock.length} صنف في {catTiles.length} أقسام</p>
+              </div>
             </div>
           </div>
         </section>
 
-        <section id="products" className="pt-4">
-          <p className="mb-3 text-xs text-black/60">الصور توضيحية ومش لمنتجات حقيقية.</p>
+        <section id="categories" className="sf-section">
+          <div className="sf-section-head">
+            <div>
+              <h2 className="sf-h2">اتفرج على الأقسام</h2>
+              <p className="mt-1 text-sm text-black/55">الأقسام اللي فيها أصناف معروضة فعلاً في الكتالوج.</p>
+            </div>
+            <a href="#products" className="text-sm font-semibold text-brand-800 hover:underline">كل المنتجات ←</a>
+          </div>
+          <div className="sf-scroll-x -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-5">
+            {catTiles.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => { setCategory(cat.id); document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+                className="sf-tile w-[44%] shrink-0 snap-start text-right sm:w-auto"
+              >
+                <span className="relative block aspect-[4/3] bg-brand-50">
+                  <Image src={`/photos/cat-${cat.id}.jpg`} alt="" fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 20vw" className="object-cover" />
+                </span>
+                <span className="block px-3 py-2.5">
+                  <span className="block text-sm font-bold leading-tight">{cat.label}</span>
+                  <span className="num mt-0.5 block text-[11px] text-black/50">{cat.count} صنف</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="bg-page">
+          <div className="sf-container py-10 sm:py-12">
+            <div className="sf-section-head">
+              <div>
+                <h2 className="sf-h2">متوفر دلوقتي</h2>
+                <p className="mt-1 text-sm text-black/55">أصناف موجودة في الفرع ومتاحة للطلب.</p>
+              </div>
+              <a href="#products" className="text-sm font-semibold text-brand-800 hover:underline">شوف الكل ←</a>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {featured.map((product) => (
+                <article key={product.id} className="sf-card">
+                  <div className="relative aspect-square bg-brand-50">
+                    <Image src={`/photos/${product.id}.jpg`} alt="" fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw" className="object-cover" />
+                  </div>
+                  <div className="flex flex-1 flex-col p-3">
+                    <h3 className="text-sm font-bold leading-snug">{product.name_ar}</h3>
+                    <p className="mt-1 text-[11px] text-black/50">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}</p>
+                    <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                      <span className="num text-sm font-bold">{money(product.price)}</span>
+                      <button type="button" className="btn-primary btn-sm" onClick={() => add(product.id)}>أضف للسلة</button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="sf-container py-10 sm:py-12">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              { title: `توصيل خلال ${rules.minutes} دقيقة`, body: `داخل أسيوط، ${money(rules.fee)}، ومجاني فوق ${money(rules.freeOver)}.` },
+              { title: 'الحد الأدنى للطلب', body: `${money(rules.minOrder)} قبل التوصيل.` },
+              { title: 'الدفع عند الاستلام', body: 'كاش عند الباب، أو محفظة إلكترونية للعرض.' },
+              { title: 'استفسار أو مساعدة', body: pharmacy.phone || pharmacy.email || 'بيانات التواصل في الفوتر.' },
+            ].map((item) => (
+              <div key={item.title} className="rounded-card border border-line bg-white p-4">
+                <p className="text-sm font-bold">{item.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-black/55">{item.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section id="products" className="sf-container scroll-mt-24 pb-16 pt-2">
+          <div className="sf-section-head">
+            <div>
+              <h2 className="sf-h2">كل المنتجات</h2>
+              <p className="mt-1 text-sm text-black/55">الصور توضيحية ومش لمنتجات حقيقية. الأسعار زي ما هي في الفرع.</p>
+            </div>
+          </div>
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setCategory('all')}
-              className={category === 'all' ? 'btn-primary' : 'btn-ghost'}
+              className={`sf-chip ${category === 'all' ? 'sf-chip-on' : ''}`}
             >
               الكل
             </button>
-            {categories.map((cat) => (
+            {catTiles.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={category === cat.id ? 'btn-primary' : 'btn-ghost'}
+                className={`sf-chip ${category === cat.id ? 'sf-chip-on' : ''}`}
               >
-                {cat.name_ar}
+                {cat.label}
+                <span className="num text-[10px] opacity-70">{cat.count}</span>
               </button>
             ))}
           </div>
@@ -320,15 +468,15 @@ export function Storefront({ products, categories, delivery }: Props) {
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {visible.map((product) => (
-              <article key={product.id} className="card flex flex-col gap-2 p-4">
-                {/^p(?:[1-9]|1[0-9]|2[0-5])$/.test(product.id) && <div className="relative aspect-[2/1] overflow-hidden rounded-xl bg-brand-50">
+              <article key={product.id} className="sf-card p-3">
+                {/^p(?:[1-9]|1[0-9]|2[0-5])$/.test(product.id) && <div className="relative aspect-square overflow-hidden rounded-control bg-brand-50">
                   <Image src={`/photos/${product.id}.jpg`} alt="" fill sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 25vw" className="object-cover" />
                 </div>}
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="text-sm font-bold leading-snug">{product.name_ar}</h3>
                   <span
                     className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      product.inStock ? 'bg-brand-50 text-brand-700' : 'bg-red-50 text-red-600'
+                      product.inStock ? 'bg-brand-50 text-brand-700' : 'bg-danger-50 text-danger-700'
                     }`}
                   >
                     {product.inStock ? 'متوفر' : 'خلص'}
@@ -519,8 +667,52 @@ export function Storefront({ products, categories, delivery }: Props) {
         </div>
       ) : null}
 
-      <footer className="border-t border-black/5 bg-white py-8 text-center text-xs text-black/50">
-        نموذج تعليمي · البيانات تجريبية · لا يوجد دفع أونلاين
+      <footer id="contact" className="border-t border-line bg-page">
+        <div className="sf-container grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="grid size-9 place-items-center rounded-control bg-brand-600 text-white">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s7-4.6 7-10a7 7 0 1 0-14 0c0 5.4 7 10 7 10Z" /><path d="M12 8v6M9 11h6" /></svg>
+              </span>
+              <div>
+                <p className="text-sm font-bold">{pharmacy.name}</p>
+                <p className="text-[11px] text-black/50">{pharmacy.branch}</p>
+              </div>
+            </div>
+            <p dir="ltr" className="mt-3 text-right text-xs leading-relaxed text-black/55">{pharmacy.address}</p>
+            {pharmacy.license ? <p className="mt-1 text-[11px] text-black/40">ترخيص {pharmacy.license}</p> : null}
+          </div>
+
+          <div>
+            <p className="text-xs font-bold text-black/70">الموقع</p>
+            <ul className="mt-3 space-y-2 text-xs text-black/55">
+              <li><a className="hover:text-brand-800" href="#categories">الأقسام</a></li>
+              <li><a className="hover:text-brand-800" href="#products">كل المنتجات</a></li>
+              <li><button type="button" className="hover:text-brand-800" onClick={() => setPanel('account')}>طلباتي</button></li>
+              <li><button type="button" className="hover:text-brand-800" onClick={() => setPanel('cart')}>السلة</button></li>
+            </ul>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold text-black/70">تواصل معانا</p>
+            <ul className="mt-3 space-y-2 text-xs text-black/55">
+              {pharmacy.phone ? <li>تليفون: <span dir="ltr" className="num">{pharmacy.phone}</span></li> : null}
+              {pharmacy.email ? <li>إيميل: <span dir="ltr">{pharmacy.email}</span></li> : null}
+              <li>ساعات العمل غير محددة في إعدادات النموذج.</li>
+            </ul>
+          </div>
+
+          <div>
+            <p className="text-xs font-bold text-black/70">قبل ما تطلب</p>
+            <p className="mt-3 text-xs leading-relaxed text-black/55">
+              ده نموذج تعليمي. الطلبات بتتحفظ كبيانات تجريبية، ومفيش توصيل ولا دفع حقيقي،
+              والرقم بيتحفظ مقنّع والعنوان مش بيتحفظ.
+            </p>
+          </div>
+        </div>
+        <div className="border-t border-line py-4 text-center text-[11px] text-black/45">
+          {pharmacy.name} · نموذج تعليمي · البيانات تجريبية · لا يوجد دفع أونلاين
+        </div>
       </footer>
     </div>
   );
