@@ -44,7 +44,7 @@ export function ShopFilters(props: Props) {
 
   return (
     <div className="rounded-[6px] border border-[#ececec] bg-white" data-testid="filters">
-      <div className="flex items-center justify-between border-b border-[#f0f0f0] px-4 py-3">
+      <div className="hidden items-center justify-between border-b border-[#f0f0f0] px-4 py-3 lg:flex">
         <p className="text-[14px] font-bold">الفلاتر {active > 0 ? <span className="num ms-1 text-[11px] font-semibold text-leaf-600">({active})</span> : null}</p>
         <button type="button" onClick={onReset} data-testid="filters-reset" className="text-[11.5px] font-semibold text-leaf-700 transition hover:underline disabled:text-black/25" disabled={active === 0}>مسح الكل</button>
       </div>

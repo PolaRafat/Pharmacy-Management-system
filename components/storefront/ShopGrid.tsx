@@ -76,7 +76,17 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
 
   return (
     <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-8">
-      <aside className={`self-start lg:sticky lg:top-4 lg:order-1 ${filtersOpen ? 'order-1 block' : 'hidden'} lg:block`}>
+      <aside className={`self-start lg:sticky lg:top-4 lg:order-1 ${filtersOpen ? 'order-1 block pb-24' : 'hidden'} lg:block lg:pb-0`}>
+        {filtersOpen ? (
+          <div className="sticky top-0 z-10 mb-2 flex items-center gap-3 rounded-[6px] border border-[#ececec] bg-white px-3 py-2.5 lg:hidden">
+            <button type="button" onClick={() => setFiltersOpen(false)} aria-label="اقفل الفلاتر" className="grid size-7 shrink-0 place-items-center rounded-full border border-[#e6e6e6] text-black/50">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+            <p className="text-[14px] font-bold">الفلاتر</p>
+            <p className="num text-[11.5px] text-black/50"><span data-testid="sheet-count">{visible.length}</span> منتج</p>
+            <button type="button" onClick={reset} className="ms-auto text-[11.5px] font-semibold text-leaf-700">مسح الكل</button>
+          </div>
+        ) : null}
         <ShopFilters
           state={state}
           bounds={bounds}
@@ -91,39 +101,26 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
           onStockOnly={(stockOnly) => setState((prev) => ({ ...prev, stockOnly }))}
           onReset={reset}
         />
+        {filtersOpen ? (
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[#ececec] bg-white px-4 py-3 lg:hidden">
+            <button type="button" onClick={() => setFiltersOpen(false)} data-testid="sheet-apply" className="h-11 w-full rounded-full bg-leaf-500 text-[13.5px] font-bold text-white transition hover:bg-leaf-600">
+              اعرض <span className="num">{visible.length}</span> منتج
+            </button>
+          </div>
+        ) : null}
       </aside>
 
       <div className="order-1 lg:order-2">
-        {chips.length > 0 ? (
-          <div className="mb-3 flex flex-wrap items-center gap-1.5" data-testid="chips">
-            {chips.map((chip) => (
-              <button key={chip.key} type="button" onClick={chip.remove} data-testid="chip" className="inline-flex items-center gap-1.5 rounded-full border border-[#e4e4e4] bg-white px-2.5 py-1 text-[11.5px] text-black/70 transition hover:border-leaf-200 hover:text-leaf-700">
-                <span>{chip.label}</span>
-                <span aria-hidden="true" className="text-[13px] leading-none text-black/35">×</span>
-              </button>
-            ))}
-            <button type="button" onClick={reset} className="ms-1 text-[11.5px] font-semibold text-leaf-700 hover:underline">مسح الكل</button>
-          </div>
-        ) : null}
-
-        <div className="mb-4 flex flex-wrap items-center gap-3 border-b border-[#f0f0f0] pb-3">
+        <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button type="button" onClick={() => setFiltersOpen((open) => !open)} data-testid="filters-toggle" aria-expanded={filtersOpen} className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#e6e6e6] px-2.5 py-1.5 text-[12px] font-semibold text-black/70 lg:hidden">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
             الفلاتر
             {chips.length > 0 ? <span className="num rounded-full bg-leaf-500 px-1.5 text-[10px] font-bold text-white">{chips.length}</span> : null}
           </button>
-          <div className="hidden overflow-hidden rounded-[4px] border border-[#e6e6e6] sm:flex">
-            <button type="button" onClick={() => setView('grid')} aria-label="عرض شبكة" aria-pressed={view === 'grid'} className={`px-2 py-1.5 ${view === 'grid' ? 'bg-leaf-50 text-leaf-600' : 'bg-white text-black/35'}`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>
-            </button>
-            <button type="button" onClick={() => setView('list')} aria-label="عرض قائمة" aria-pressed={view === 'list'} className={`px-2 py-1.5 ${view === 'list' ? 'bg-leaf-50 text-leaf-600' : 'bg-white text-black/35'}`}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4" width="18" height="3" rx="1" /><rect x="3" y="10.5" width="18" height="3" rx="1" /><rect x="3" y="17" width="18" height="3" rx="1" /></svg>
-            </button>
-          </div>
           <p className="text-[12.5px] text-black/55">
             عرض <span className="num font-semibold text-ink" data-testid="result-count">{visible.length}</span> من <span className="num">{products.length}</span> منتج
           </p>
-          <label className="relative ms-auto">
+          <label className="relative">
             <span className="sr-only">ترتيب</span>
             <select value={sort} onChange={(event) => setSort(event.target.value as Sort)} className="h-9 appearance-none rounded-full border border-[#e2e2e2] bg-white ps-4 pe-9 text-[12.5px] text-black/70 outline-none focus:border-leaf-200">
               <option value="newest">الأحدث أولاً</option>
@@ -136,6 +133,26 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
             </span>
           </label>
+          <div className="hidden overflow-hidden rounded-[4px] border border-[#e6e6e6] sm:flex">
+            <button type="button" onClick={() => setView('grid')} aria-label="عرض شبكة" aria-pressed={view === 'grid'} className={`px-2 py-1.5 ${view === 'grid' ? 'bg-leaf-50 text-leaf-600' : 'bg-white text-black/35'}`}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="1" /><rect x="13" y="3" width="8" height="8" rx="1" /><rect x="3" y="13" width="8" height="8" rx="1" /><rect x="13" y="13" width="8" height="8" rx="1" /></svg>
+            </button>
+            <button type="button" onClick={() => setView('list')} aria-label="عرض قائمة" aria-pressed={view === 'list'} className={`px-2 py-1.5 ${view === 'list' ? 'bg-leaf-50 text-leaf-600' : 'bg-white text-black/35'}`}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4" width="18" height="3" rx="1" /><rect x="3" y="10.5" width="18" height="3" rx="1" /><rect x="3" y="17" width="18" height="3" rx="1" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div className={`mb-4 border-b border-[#f0f0f0] ${chips.length > 0 ? 'flex flex-wrap items-center gap-1.5 pb-3' : 'pb-3'}`} data-testid="chips">
+          {chips.map((chip) => (
+            <button key={chip.key} type="button" onClick={chip.remove} data-testid="chip" className="inline-flex items-center gap-1.5 rounded-full border border-[#e4e4e4] bg-white px-2.5 py-1 text-[11.5px] text-black/70 transition hover:border-leaf-200 hover:text-leaf-700">
+              <span>{chip.label}</span>
+              <span aria-hidden="true" className="text-[13px] leading-none text-black/35">×</span>
+            </button>
+          ))}
+          {chips.length > 0 ? (
+            <button type="button" onClick={reset} className="ms-1 text-[11.5px] font-semibold text-leaf-700 hover:underline">مسح الكل</button>
+          ) : null}
         </div>
 
         {visible.length === 0 ? (
