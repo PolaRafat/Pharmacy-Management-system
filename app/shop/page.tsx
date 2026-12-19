@@ -18,14 +18,14 @@ export default async function ShopPage() {
       </div>
       <StoreHeader pharmacy={pharmacy} nav={navCategories(products, categories)} />
       <main className="sf-container py-6 sm:py-8">
-        <nav aria-label="مسار التنقل" className="mb-3 flex items-center gap-1.5 text-[11px] text-black/45">
+        <nav aria-label="مسار التنقل" className="mb-4 flex items-center gap-1.5 text-[11.5px] text-black/45">
           <a href="/" className="hover:text-brand-800">الرئيسية</a>
           <span aria-hidden="true">/</span>
           <span className="text-black/70">كل المنتجات</span>
         </nav>
         <div className="mb-6">
-          <h1 className="sf-h2">اتسوق من كل المنتجات</h1>
-          <p className="mt-1 text-sm text-black/55">الأسعار زي ما هي في الفرع. الصور توضيحية.</p>
+          <h1 className="sf-heading">اتسوق من كل المنتجات</h1>
+          <p className="mt-1.5 text-[13px] text-black/50">الأسعار زي ما هي في الفرع. الصور توضيحية.</p>
         </div>
         <Suspense fallback={<p className="text-sm text-black/50">بيحمّل…</p>}>
           <ShopGrid products={products} categories={categories} />

@@ -7,6 +7,7 @@ import { ProductCard } from '@/components/storefront/ProductCard';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { categoryLabel, money, navCategories } from '@/lib/storefront';
+import { Price, Stars } from '@/components/storefront/Stars';
 import { getPharmacySettings, listCategories, listProducts } from '@/lib/queries';
 import { DELIVERY } from '@/lib/orders';
 
@@ -44,19 +45,22 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         </nav>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
-          <div className="relative aspect-square overflow-hidden rounded-card border border-line bg-brand-50">
+          <div className="relative aspect-square overflow-hidden rounded-[5px] border border-[#ececec] bg-[#f8f8f8]">
             <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill priority sizes="(max-width: 1023px) 100vw, 45vw" className="object-cover" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${product.inStock ? 'bg-brand-50 text-brand-800' : 'bg-danger-50 text-danger-700'}`}>
+              <span className={`rounded-[3px] px-2 py-0.5 text-[11px] font-semibold ${product.inStock ? 'bg-leaf-50 text-leaf-700' : 'bg-danger-50 text-danger-700'}`}>
                 {product.inStock ? 'متوفر' : 'خلص'}
               </span>
-              {label ? <Link href={`/shop?cat=${product.cat}`} className="text-[11px] font-semibold text-black/45 hover:text-brand-800">{label}</Link> : null}
+              {label ? <Link href={`/shop?cat=${product.cat}`} className="text-[11px] font-semibold text-black/45 hover:text-leaf-700">{label}</Link> : null}
             </div>
-            <h1 className="mt-2 text-2xl font-bold leading-tight sm:text-3xl">{product.name_ar}</h1>
+            <h1 className="mt-2 text-[26px] font-bold leading-tight tracking-tight sm:text-[32px]">{product.name_ar}</h1>
             <p className="mt-1 text-sm text-black/55">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}</p>
-            <p className="num mt-4 text-2xl font-bold">{money(product.price)}</p>
+            <div className="mt-4 flex items-center gap-3">
+              <Price price={product.price} compareAt={product.compareAt} size="lg" />
+            </div>
+            <div className="mt-2"><Stars rating={product.rating} count={product.ratingCount} size={14} showNumber /></div>
             <p className="mt-1 text-xs text-black/45">السعر شامل الضريبة زي ما هو في الفرع. الدفع عند الاستلام.</p>
 
             <div className="mt-5">

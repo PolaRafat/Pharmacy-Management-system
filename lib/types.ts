@@ -9,6 +9,10 @@ export interface Product {
   medicine_id: string | null;
   stock: number | null;
   inStock: boolean;
+  rating: number | null;
+  ratingCount: number | null;
+  compareAt: number | null;
+  createdAt: string;
 }
 
 export interface Category {

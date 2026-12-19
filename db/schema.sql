@@ -232,7 +232,11 @@ create table pharmacy.store_products (
   cat text,
   price numeric(12,2) not null,
   tags text,
-  active boolean default true not null
+  active boolean default true not null,
+  rating numeric(2,1),
+  rating_count integer,
+  compare_at_price numeric(12,2),
+  created_at timestamptz default now() not null
 );
 
 create table pharmacy.suppliers (

@@ -14,15 +14,15 @@ export function AddToCart({ id, inStock }: { id: string; inStock: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center rounded-control border border-line">
+        <div className="flex items-center rounded-[5px] border border-[#e2e2e2]">
           <button type="button" className="px-3 py-2 text-lg leading-none text-black/60 disabled:opacity-40" disabled={qty === 0} onClick={() => setQty(id, qty - 1)} aria-label="أنقص الكمية">−</button>
           <span className="num w-10 text-center text-sm font-semibold">{qty}</span>
           <button type="button" className="px-3 py-2 text-lg leading-none text-black/60" onClick={() => { add(id); setAdded(true); }} aria-label="زيد الكمية">+</button>
         </div>
-        <button type="button" className="btn-primary flex-1 px-5 py-2.5 sm:flex-none" onClick={() => { add(id); setAdded(true); }}>
+        <button type="button" className="flex-1 rounded-[5px] bg-leaf-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-leaf-600 sm:flex-none" onClick={() => { add(id); setAdded(true); }}>
           {qty > 0 ? 'زوّد واحدة للسلة' : 'أضف للسلة'}
         </button>
-        {qty > 0 ? <Link href="/cart" className="btn-secondary px-4 py-2.5">روح للسلة</Link> : null}
+        {qty > 0 ? <Link href="/cart" className="rounded-[5px] border border-[#e2e2e2] px-4 py-2.5 text-sm font-semibold text-black/70 transition hover:border-leaf-200 hover:text-leaf-700">روح للسلة</Link> : null}
       </div>
       {added && qty > 0 ? <p className="text-xs text-brand-800">في السلة {qty} قطعة.</p> : null}
     </div>

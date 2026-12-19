@@ -1,0 +1,28 @@
+import { money } from '@/lib/storefront';
+
+export function Stars({ rating, count, size = 12, showNumber = false }: { rating: number | null; count: number | null; size?: number; showNumber?: boolean }) {
+  if (rating === null) return null;
+  const filled = Math.round(rating);
+  return (
+    <span className="flex items-center gap-1" aria-label={`التقييم ${rating} من 5`}>
+      <span className="flex" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map((index) => (
+          <svg key={index} width={size} height={size} viewBox="0 0 20 20" fill={index <= filled ? '#fa9200' : '#e3e3e3'} className="shrink-0">
+            <path d="M10 1.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14.9l-5.2 2.7 1-5.8L1.6 7.7l5.8-.8z" />
+          </svg>
+        ))}
+      </span>
+      {showNumber ? <span className="num text-[11px] text-black/45">{rating.toFixed(1)}{count ? ` (${count})` : ''}</span> : null}
+    </span>
+  );
+}
+
+export function Price({ price, compareAt, size = 'sm' }: { price: number; compareAt: number | null; size?: 'sm' | 'lg' }) {
+  const struck = compareAt !== null && compareAt > price;
+  return (
+    <span className="flex items-baseline gap-1.5">
+      <span className={`num font-bold ${size === 'lg' ? 'text-[26px]' : 'text-[13.5px]'}`}>{money(price)}</span>
+      {struck ? <span className="num text-[11.5px] font-normal text-black/35 line-through">{money(compareAt)}</span> : null}
+    </span>
+  );
+}
