@@ -178,8 +178,8 @@ export function AdjustStock({ items, onDone }: { items: { id: string; name: stri
     finally { setBusy(false); }
   }
 
-  return <details className="card p-4">
-    <summary className="cursor-pointer font-semibold text-brand-800">تسوية مخزون يدوية</summary>
+  return <details className="disclosure">
+    <summary>تسوية مخزون يدوية</summary>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <label><span className="label">الصنف</span><select className="input" value={medicineId} onChange={(event) => { setMedicineId(event.target.value); setBatchId(''); }}>
         <option value="">اختار صنف</option>{items.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.qty}</option>)}

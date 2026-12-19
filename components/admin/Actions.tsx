@@ -1,7 +1,11 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { createPortal } from 'react-dom';
+import { Alert } from '@/components/admin/ui/Alert';
+import { Dialog } from '@/components/admin/ui/Dialog';
+import { IconSearch } from '@/components/admin/ui/icons';
 import type { OrderStatus } from '@/lib/orders';
 
 async function action(path: string, method: 'POST' | 'PATCH', data?: object) {
@@ -107,52 +111,369 @@ export function StockEditor({ record, prices }: { record?: StockRecord; prices: 
   </details>;
 }
 
-export function PointOfSale({ inventory, tax }: { inventory: StockRecord[]; tax: number }) {
+
+interface SaleReceipt {
+  no: string; at: string; subtotal: number; discount: number; vat: number; total: number; payment: string;
+  paid: number | null; change: number | null; lines: { name: string; qty: number; price: number }[];
+}
+
+function ReceiptView({ receipt, staffName, pharmacy, tax, paymentLabel, printOnly = false }: {
+  receipt: SaleReceipt;
+  staffName: string;
+  pharmacy: { name: string; phone: string; address: string; license: string };
+  tax: number;
+  paymentLabel: Record<string, string>;
+  printOnly?: boolean;
+}) {
+  return         <div className={`receipt-print ${printOnly ? 'print-only' : 'rounded-control border border-line'} p-4 text-xs`}>
+          <p className="text-center text-sm font-bold">{pharmacy.name}</p>
+          <p className="mt-1 text-center text-[11px] text-black/55">{pharmacy.address}{pharmacy.phone ? ` · ${pharmacy.phone}` : ''}</p>
+          <p className="text-center text-[10px] text-black/40">فاتورة ضريبية مبسطة{pharmacy.license ? ` · ترخيص ${pharmacy.license}` : ''} · بيانات تجريبية</p>
+          <div className="mt-3 space-y-0.5">
+            <div className="flex justify-between"><span>رقم الفاتورة</span><bdi dir="ltr">{receipt.no}</bdi></div>
+            <div className="flex justify-between"><span>التاريخ</span><bdi dir="ltr">{receipt.at}</bdi></div>
+            <div className="flex justify-between"><span>الموظف</span><span>{staffName}</span></div>
+          </div>
+          <table className="mt-3 w-full text-right">
+            <thead>
+              <tr className="border-y border-line text-[11px] text-black/55">
+                <th scope="col" className="py-1 text-right font-semibold">الصنف</th>
+                <th scope="col" className="w-10 py-1 text-center font-semibold">كمية</th>
+                <th scope="col" className="w-16 py-1 text-left font-semibold">سعر</th>
+                <th scope="col" className="w-16 py-1 text-left font-semibold">إجمالي</th>
+              </tr>
+            </thead>
+            <tbody>{receipt.lines.map((line, index) => <tr key={index} className="border-b border-line/60">
+              <td className="py-1 text-right">{line.name}</td>
+              <td className="py-1 text-center">{line.qty}</td>
+              <td className="num py-1 text-left">{line.price.toFixed(2)}</td>
+              <td className="num py-1 text-left">{(line.price * line.qty).toFixed(2)}</td>
+            </tr>)}</tbody>
+          </table>
+          <div className="mt-2 space-y-0.5">
+            <div className="flex justify-between"><span>المجموع</span><span className="num">{receipt.subtotal.toFixed(2)} ج.م</span></div>
+            {receipt.discount > 0 && <div className="flex justify-between"><span>الخصم</span><span className="num">− {receipt.discount.toFixed(2)} ج.م</span></div>}
+            <div className="flex justify-between"><span>الضريبة {tax}%</span><span className="num">{receipt.vat.toFixed(2)} ج.م</span></div>
+            <div className="flex justify-between border-t border-line pt-1 text-sm font-bold"><span>الإجمالي</span><span className="num">{receipt.total.toFixed(2)} ج.م</span></div>
+            <div className="flex justify-between"><span>الدفع</span><span>{paymentLabel[receipt.payment] ?? receipt.payment}{receipt.payment === 'Credit' ? ' · غير مدفوع' : ''}</span></div>
+            {receipt.paid !== null && <div className="flex justify-between"><span>المستلم</span><span className="num">{receipt.paid.toFixed(2)} ج.م</span></div>}
+            {receipt.change !== null && <div className="flex justify-between"><span>الباقي للعميل</span><span className="num">{receipt.change < 0 ? `ناقص ${Math.abs(receipt.change).toFixed(2)}` : receipt.change.toFixed(2)} ج.م</span></div>}
+          </div>
+          <p className="mt-3 text-center text-[10px] text-black/40">شكرًا لتعاملكم معنا · بيانات تجريبية غير حقيقية</p>
+        </div>;
+}
+
+export function PointOfSale({ inventory, tax, staffName, pharmacy }: {
+  inventory: StockRecord[];
+  tax: number;
+  staffName: string;
+  pharmacy: { name: string; phone: string; address: string; license: string };
+}) {
   const router = useRouter();
-  const [item, select] = useState('');
+  const [query, setQuery] = useState('');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [payment, setPayment] = useState('Cash');
   const [discount, setDiscount] = useState(0);
-  const [feedback, setFeedback] = useState('');
+  const [cash, setCash] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [feedback, setFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [shortages, setShortages] = useState<{ id: string; name: string; available: number; requested: number }[]>([]);
+  const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const sellable = inventory.filter((record) => record.qty > 0 && record.sell > 0);
+  const visible = inventory
+    .filter((record) => record.sell > 0 && record.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .slice(0, 60);
   const lines = inventory.filter((record) => quantities[record.id]);
+  const pieces = lines.reduce((sum, record) => sum + (quantities[record.id] ?? 0), 0);
   const subtotal = lines.reduce((sum, record) => sum + record.sell * (quantities[record.id] ?? 0), 0);
   const taxable = Math.round((subtotal - Math.round(subtotal * discount) / 100) * 100) / 100;
   const total = taxable + Math.round(taxable * tax) / 100;
-  async function save() {
-    setBusy(true);
-    setFeedback('');
-    try {
-      const response = await fetch('/api/admin/sales', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-        items: lines.map((line) => ({ id: line.id, qty: quantities[line.id] })), payment, discountPct: discount,
-      }) });
-      if (!response.ok) { setFeedback(response.status === 409 ? 'المخزون مش كفاية.' : 'الفاتورة ما اتحفظتش.'); return; }
-      const data: { invoice: { no: string; total: number } } = await response.json();
-      setFeedback(`اتحفظت الفاتورة التجريبية ${data.invoice.no}${payment === 'Credit' ? ' كآجل (غير مدفوعة)' : ''}. الإجمالي: ${data.invoice.total.toFixed(2)} ج.م`);
-      setQuantities({});
-      router.refresh();
-    } catch { setFeedback('الاتصال مش متاح. جرّب تاني.'); }
-    finally { setBusy(false); }
+  const change = payment === 'Cash' && cash !== '' ? Math.round((Number(cash) - total) * 100) / 100 : null;
+
+  useEffect(() => { searchRef.current?.focus(); }, []);
+
+  function add(record: StockRecord): void {
+    if (record.qty <= 0) return;
+    setQuantities((current) => ({ ...current, [record.id]: Math.min(record.qty, (current[record.id] ?? 0) + 1) }));
+    setFeedback(null);
   }
-  return <section className="card space-y-4 p-4">
-    <p className="text-sm text-black/60">الفاتورة بتغيّر المخزون التجريبي. مفيش دفع حقيقي.</p>
-    <label className="block"><span className="label">الصنف</span><select value={item} onChange={(event) => select(event.target.value)} className="input">
-      <option value="">اختار صنف</option>{inventory.filter((record) => record.qty > 0 && record.sell > 0).map((record) => <option key={record.id} value={record.id}>{record.name} · {record.sell} ج.م</option>)}
-    </select></label>
-    <button className="btn-ghost" disabled={!item || busy} onClick={() => {
-      const record = inventory.find((row) => row.id === item);
-      if (record) setQuantities({ ...quantities, [item]: Math.min(record.qty, (quantities[item] ?? 0) + 1) });
-    }}>أضف للسلة</button>
-    {lines.length === 0 && <p className="text-sm text-black/60">السلة فاضية.</p>}
-    {lines.map((record) => <div className="flex items-center justify-between rounded-lg bg-brand-50 p-2 text-sm" key={record.id}>
-      <span>{record.name} × {quantities[record.id]}</span><button className="btn-ghost" disabled={busy} onClick={() => setQuantities({ ...quantities, [record.id]: Math.max(0, (quantities[record.id] ?? 0) - 1) })}>شيل وحدة</button>
-    </div>)}
-    <div className="grid gap-3 sm:grid-cols-2"><label><span className="label">الدفع</span>
-      <select className="input" value={payment} onChange={(event) => setPayment(event.target.value)}><option value="Cash">كاش</option><option value="Card">بطاقة</option><option value="Wallet">محفظة</option><option value="Credit">آجل</option></select>
-    </label><label><span className="label">الخصم (%)</span><input className="input" type="number" min={0} max={100} value={discount} onChange={(event) => setDiscount(Math.min(100, Math.max(0, Number(event.target.value))))} /></label></div>
-    <p className="text-sm font-bold">الإجمالي شامل الضريبة: {total.toFixed(2)} ج.م</p>
-    <button className="btn-primary" disabled={busy || !lines.length} onClick={() => void save()}>سجّل فاتورة تجريبية</button>
-    {feedback && <p className="text-sm" role="status">{feedback}</p>}
+  function setQty(record: StockRecord, value: number): void {
+    setQuantities((current) => ({ ...current, [record.id]: Math.max(0, Math.min(record.qty, value)) }));
+  }
+  function remove(record: StockRecord): void {
+    setQuantities((current) => {
+      const next = { ...current };
+      delete next[record.id];
+      return next;
+    });
+  }
+  function reset(): void {
+    setQuantities({});
+    setDiscount(0);
+    setCash('');
+    setPayment('Cash');
+    setShortages([]);
+    setQuery('');
+    searchRef.current?.focus();
+  }
+
+  async function submit(): Promise<void> {
+    setBusy(true);
+    setFeedback(null);
+    setShortages([]);
+    try {
+      const response = await fetch('/api/admin/sales', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          items: lines.map((line) => ({ id: line.id, qty: quantities[line.id] })),
+          payment,
+          discountPct: discount,
+        }),
+      });
+      if (!response.ok) {
+        const problem: { error?: string; items?: { id: string; name: string; available: number; requested: number }[] } =
+          await response.json().catch(() => ({}));
+        if (response.status === 409) {
+          setShortages(problem.items ?? []);
+          setFeedback({ tone: 'danger', text: 'المخزون مش كفاية لبعض الأصناف. عدّل الكميات وجرّب تاني.' });
+        } else if (response.status === 403) {
+          setFeedback({ tone: 'danger', text: 'الحساب ده مش مسموح له بتسجيل الفواتير.' });
+        } else {
+          setFeedback({ tone: 'danger', text: 'الفاتورة ما اتحفظتش. راجع البيانات وجرّب تاني.' });
+        }
+        setConfirming(false);
+        return;
+      }
+      const data: { invoice: { no: string; total: number; status: string } } = await response.json();
+      setReceipt({
+        no: data.invoice.no,
+        at: new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour12: false }).replace(',', ''),
+        subtotal,
+        discount: Math.round(subtotal * discount) / 100,
+        vat: Math.round(taxable * tax) / 100,
+        total: data.invoice.total,
+        payment,
+        paid: payment === 'Cash' && cash !== '' ? Number(cash) : null,
+        change: payment === 'Cash' && cash !== '' ? Math.round((Number(cash) - data.invoice.total) * 100) / 100 : null,
+        lines: lines.map((line) => ({ name: line.name, qty: quantities[line.id] ?? 0, price: line.sell })),
+      });
+      setConfirming(false);
+      setFeedback({ tone: 'success', text: `اتحفظت الفاتورة ${data.invoice.no}${payment === 'Credit' ? ' كآجل (غير مدفوعة)' : ''}.` });
+      reset();
+      router.refresh();
+    } catch {
+      setFeedback({ tone: 'danger', text: 'الاتصال مش متاح. السلة زي ما هي، جرّب تاني.' });
+      setConfirming(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const paymentLabel: Record<string, string> = { Cash: 'كاش', Card: 'بطاقة', Wallet: 'محفظة', Credit: 'آجل' };
+
+  return <section className="space-y-3">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="card overflow-hidden">
+        <div className="surface-head flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="section-title">اختار الأصناف</h3>
+            <p className="mt-0.5 text-xs text-black/50">{sellable.length} صنف متاح · الأسعار شاملة الضريبة {tax}%</p>
+          </div>
+          <label className="relative w-full sm:w-72">
+            <span className="sr-only">بحث عن صنف</span>
+            <input
+              ref={searchRef}
+              className="input ps-9"
+              placeholder="ابحث بالاسم، أو اكتب ثم Enter"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  const first = visible.find((record) => record.qty > 0);
+                  if (first) add(first);
+                }
+                if (event.key === 'Escape') setQuery('');
+              }}
+              aria-label="بحث عن صنف"
+            />
+            <span className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-black/35"><IconSearch width={16} height={16} /></span>
+          </label>
+        </div>
+        <div className="grid max-h-[42vh] gap-2 overflow-y-auto p-3 sm:max-h-[52vh] sm:grid-cols-2 lg:max-h-[58vh] xl:grid-cols-3">
+          {visible.map((record) => {
+            const out = record.qty <= 0;
+            return <button
+              key={record.id}
+              type="button"
+              data-id={record.id}
+              disabled={out}
+              onClick={() => add(record)}
+              className={`rounded-control border p-3 text-right transition-colors ${out
+                ? 'cursor-not-allowed border-line bg-black/[0.02] opacity-60'
+                : 'border-line hover:border-brand-300 hover:bg-brand-50/60'}`}
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span className="block text-sm font-semibold leading-tight">{record.name}</span>
+                {out && <span className="badge-danger shrink-0">خلص</span>}
+              </span>
+              <span className="mt-1 flex items-center justify-between text-xs text-black/55">
+                <span className="num font-semibold text-ink">{record.sell.toLocaleString('en-EG')} ج.م</span>
+                <span className="num">{out ? 'غير متاح' : `متاح ${record.qty}`}</span>
+              </span>
+            </button>;
+          })}
+          {!visible.length && <p className="col-span-full py-10 text-center text-sm text-black/50">مفيش صنف مطابق لـ«{query}».</p>}
+        </div>
+      </div>
+
+      <div className="card lg:sticky lg:top-20">
+        <div className="surface-head flex items-center justify-between">
+          <h3 className="section-title">السلة</h3>
+          <span className="text-xs text-black/50">{pieces} قطعة · {lines.length} صنف</span>
+        </div>
+
+        <div className="max-h-[32vh] overflow-y-auto">
+          {lines.length > 0 && <table className="w-full text-sm">
+            <thead className="bg-[#fafbf9] text-[11px] text-black/50">
+              <tr>
+                <th scope="col" className="px-3 py-1.5 text-right font-semibold">الصنف</th>
+                <th scope="col" className="px-2 py-1.5 text-center font-semibold">الكمية</th>
+                <th scope="col" className="px-2 py-1.5 text-left font-semibold">الإجمالي</th>
+                <th scope="col" className="px-2 py-1.5" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {lines.map((record) => <tr key={record.id}>
+                <td className="px-3 py-2">
+                  <p className="text-sm font-semibold leading-tight">{record.name}</p>
+                  <p className="num text-[11px] text-black/50">{record.sell.toLocaleString('en-EG')} ج.م للوحدة · متاح {record.qty}</p>
+                </td>
+                <td className="px-2 py-2">
+                  <div className="flex items-center justify-center gap-1">
+                    <button type="button" className="btn-secondary btn-sm px-2" aria-label={`أنقص ${record.name}`} disabled={busy} onClick={() => setQty(record, (quantities[record.id] ?? 0) - 1)}>−</button>
+                    <input
+                      className="input w-12 px-1 py-1 text-center"
+                      dir="ltr"
+                      type="number"
+                      min={0}
+                      max={record.qty}
+                      value={quantities[record.id] ?? 0}
+                      onChange={(event) => setQty(record, Number(event.target.value))}
+                      aria-label={`كمية ${record.name}`}
+                    />
+                    <button type="button" className="btn-secondary btn-sm px-2" aria-label={`أضف ${record.name}`} disabled={busy || (quantities[record.id] ?? 0) >= record.qty} onClick={() => add(record)}>+</button>
+                  </div>
+                </td>
+                <td className="num px-2 py-2 text-left font-semibold">{((quantities[record.id] ?? 0) * record.sell).toLocaleString('en-EG')}</td>
+                <td className="px-2 py-2">
+                  <button type="button" className="text-xs text-danger-700 underline" disabled={busy} onClick={() => remove(record)} aria-label={`احذف ${record.name}`}>حذف</button>
+                </td>
+              </tr>)}
+            </tbody>
+          </table>}
+          {!lines.length && <div className="px-4 py-10 text-center">
+            <p className="text-sm font-semibold text-black/55">السلة فاضية</p>
+            <p className="mt-1 text-xs text-black/40">دوس على صنف من القائمة، أو ابحث واكتب Enter.</p>
+          </div>}
+        </div>
+
+        <div className="space-y-3 border-t border-line p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label><span className="label">الدفع</span>
+              <select className="input" value={payment} onChange={(event) => setPayment(event.target.value)}>
+                <option value="Cash">كاش</option><option value="Card">بطاقة</option><option value="Wallet">محفظة</option><option value="Credit">آجل</option>
+              </select>
+            </label>
+            <label><span className="label">الخصم (%)</span>
+              <input className="input" type="number" min={0} max={100} dir="ltr" value={discount} onChange={(event) => setDiscount(Math.min(100, Math.max(0, Number(event.target.value))))} />
+            </label>
+          </div>
+          {payment === 'Cash' && <label><span className="label">المبلغ المستلم (اختياري)</span>
+            <input className="input" type="number" min={0} step="0.01" dir="ltr" value={cash} onChange={(event) => setCash(event.target.value)} placeholder={total.toFixed(2)} />
+          </label>}
+
+          <dl className="space-y-1.5 text-sm">
+            <div className="flex justify-between"><dt className="text-black/55">المجموع</dt><dd className="num">{subtotal.toFixed(2)} ج.م</dd></div>
+            {discount > 0 && <div className="flex justify-between"><dt className="text-black/55">الخصم {discount}%</dt><dd className="num text-danger-700">− {(Math.round(subtotal * discount) / 100).toFixed(2)} ج.م</dd></div>}
+            <div className="flex justify-between"><dt className="text-black/55">الضريبة {tax}%</dt><dd className="num">{(Math.round(taxable * tax) / 100).toFixed(2)} ج.م</dd></div>
+            <div className="flex justify-between border-t border-line pt-2 text-base font-bold"><dt>الإجمالي</dt><dd className="num">{total.toFixed(2)} ج.م</dd></div>
+            {payment === 'Cash' && change !== null && <div className="flex justify-between">
+              <dt className="text-black/55">الباقي للعميل</dt>
+              <dd className={`num font-semibold ${change < 0 ? 'text-danger-700' : 'text-brand-800'}`}>
+                {change < 0 ? `ناقص ${Math.abs(change).toFixed(2)}` : change.toFixed(2)} ج.م
+              </dd>
+            </div>}
+            {payment === 'Credit' && <div className="rounded-control bg-warning-50 px-3 py-2 text-xs text-warning-800">
+              فاتورة آجلة: المبلغ {total.toFixed(2)} ج.م هيتسجّل غير مدفوع على العميل.
+            </div>}
+          </dl>
+
+          <button className="btn-primary w-full" disabled={busy || !lines.length} onClick={() => { setFeedback(null); setConfirming(true); }}>
+            {busy ? 'جاري الحفظ…' : 'مراجعة وإتمام الفاتورة'}
+          </button>
+          <p className="text-center text-[11px] text-black/40">فاتورة تجريبية: بتغيّر المخزون، ومفيش دفع حقيقي.</p>
+          {feedback && !receipt && <Alert tone={feedback.tone}>{feedback.text}</Alert>}
+          {shortages.length > 0 && <ul className="space-y-1 rounded-control border border-danger-200 bg-danger-50 px-3 py-2 text-xs text-danger-800">
+            {shortages.map((item) => <li key={item.id}>{item.name}: متاح {item.available}، مطلوب {item.requested}</li>)}
+          </ul>}
+        </div>
+      </div>
+    </div>
+
+    <Dialog
+      open={confirming}
+      title="تأكيد الفاتورة"
+      onClose={() => { if (!busy) setConfirming(false); }}
+      footer={<>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => setConfirming(false)}>رجوع</button>
+        <button type="button" className="btn-primary" disabled={busy} onClick={() => void submit()}>{busy ? 'جاري الحفظ…' : 'تأكيد وإتمام'}</button>
+      </>}
+    >
+      <div className="space-y-3">
+        <ul className="divide-y divide-line rounded-control border border-line">
+          {lines.map((record) => <li key={record.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+            <span className="truncate">{record.name} × {quantities[record.id]}</span>
+            <span className="num">{((quantities[record.id] ?? 0) * record.sell).toFixed(2)} ج.م</span>
+          </li>)}
+        </ul>
+        <dl className="space-y-1 text-sm">
+          <div className="flex justify-between"><dt className="text-black/55">المجموع</dt><dd className="num">{subtotal.toFixed(2)} ج.م</dd></div>
+          {discount > 0 && <div className="flex justify-between"><dt className="text-black/55">الخصم</dt><dd className="num">− {(Math.round(subtotal * discount) / 100).toFixed(2)} ج.م</dd></div>}
+          <div className="flex justify-between"><dt className="text-black/55">الضريبة</dt><dd className="num">{(Math.round(taxable * tax) / 100).toFixed(2)} ج.م</dd></div>
+          <div className="flex justify-between border-t border-line pt-1 font-bold"><dt>الإجمالي</dt><dd className="num">{total.toFixed(2)} ج.م</dd></div>
+          <div className="flex justify-between"><dt className="text-black/55">طريقة الدفع</dt><dd>{paymentLabel[payment] ?? payment}</dd></div>
+          {payment === 'Credit' && <div className="flex justify-between text-warning-800"><dt>غير مدفوع</dt><dd className="num">{total.toFixed(2)} ج.م</dd></div>}
+          {payment === 'Cash' && change !== null && <div className="flex justify-between"><dt className="text-black/55">الباقي للعميل</dt><dd className={`num ${change < 0 ? 'text-danger-700' : ''}`}>{change < 0 ? `ناقص ${Math.abs(change).toFixed(2)}` : change.toFixed(2)} ج.م</dd></div>}
+        </dl>
+      </div>
+    </Dialog>
+
+    <Dialog
+      open={receipt !== null}
+      title="تمت الفاتورة"
+      onClose={() => setReceipt(null)}
+      footer={<>
+        <button type="button" className="btn-secondary" onClick={() => window.print()}>طباعة الإيصال</button>
+        <button type="button" className="btn-primary" onClick={() => setReceipt(null)}>فاتورة جديدة</button>
+      </>}
+    >
+      {receipt && <div className="space-y-3">
+        <div className="rounded-control border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
+          <p className="font-semibold">{feedback?.text ?? `اتحفظت الفاتورة ${receipt.no}.`}</p>
+          <p className="mt-1 text-xs">الإجمالي {receipt.total.toFixed(2)} ج.م · {paymentLabel[payment] ?? payment}</p>
+        </div>
+        <ReceiptView receipt={receipt} staffName={staffName} pharmacy={pharmacy} tax={tax} paymentLabel={paymentLabel} />
+      </div>}
+    </Dialog>
+
+    {receipt && typeof document !== 'undefined'
+      ? createPortal(<ReceiptView receipt={receipt} staffName={staffName} pharmacy={pharmacy} tax={tax} paymentLabel={paymentLabel} printOnly />, document.body)
+      : null}
   </section>;
 }
 
@@ -190,7 +511,7 @@ export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; nam
     } catch { setMessage('الاتصال مش متاح. جرّب تاني.'); }
     finally { setBusy(false); }
   }
-  return <details className="card p-4"><summary className="cursor-pointer font-semibold text-brand-800">سجّل طلب شراء تجريبي</summary>
+  return <details className="disclosure"><summary>سجّل طلب شراء تجريبي</summary>
     <form onSubmit={submit} className="mt-4 space-y-3">
       <p className="text-sm text-black/60">الطلب داخلي للتجربة. مش بيبعت رسالة للمورد ومفيش دفع حقيقي. رقم الدفعة وتاريخ الصلاحية مطلوبين عشان تقدر تستلم الطلب بعدين.</p>
       <div className="grid gap-3 sm:grid-cols-2"><label><span className="label">المورد</span><select className="input" name="supplier" required>

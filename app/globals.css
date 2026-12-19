@@ -11,26 +11,166 @@ html {
 }
 
 body {
-  @apply bg-[#f7faf8] text-ink font-arabic antialiased;
+  @apply bg-page text-ink font-arabic antialiased;
+}
+
+@layer base {
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-page;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
 }
 
 @layer components {
-  .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition;
+  /* Grid and flex children shrink instead of forcing the page wider than the screen. */
+  .grid > *,
+  .flex > * {
+    min-width: 0;
   }
-  .btn-primary {
-    @apply btn bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50;
-  }
-  .btn-ghost {
-    @apply btn border border-brand-200 bg-white text-brand-800 hover:bg-brand-50;
-  }
+
+  /* Surfaces */
   .card {
-    @apply rounded-2xl border border-black/5 bg-white shadow-card;
+    @apply rounded-card border border-line bg-white shadow-card;
   }
-  .input {
-    @apply w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  .panel {
+    @apply rounded-card border border-line bg-white;
+  }
+  .surface-head {
+    @apply border-b border-line px-4 py-3 sm:px-5;
+  }
+
+  /* Typography */
+  .page-title {
+    @apply text-xl font-bold tracking-tight sm:text-2xl;
+  }
+  .section-title {
+    @apply text-base font-bold;
   }
   .label {
-    @apply mb-1 block text-xs font-medium text-black/60;
+    @apply mb-1.5 block text-xs font-semibold text-black/60;
   }
+  .hint {
+    @apply mt-1 block text-xs text-black/50;
+  }
+  .num {
+    @apply tabular-nums;
+  }
+
+  /* Buttons */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-control px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700;
+  }
+  .btn-secondary {
+    @apply btn border border-line bg-white text-ink hover:bg-black/[0.03];
+  }
+  .btn-ghost {
+    @apply btn text-brand-800 hover:bg-brand-50;
+  }
+  .btn-danger {
+    @apply btn bg-danger-600 text-white hover:bg-danger-700;
+  }
+  .btn-sm {
+    @apply px-2.5 py-1.5 text-xs;
+  }
+
+  /* Form controls */
+  .input {
+    @apply w-full rounded-control border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition placeholder:text-black/35 focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+  }
+  .input-error {
+    @apply border-danger-200 focus:border-danger-600 focus:ring-danger-100;
+  }
+  .field-error {
+    @apply mt-1 block text-xs font-medium text-danger-700;
+  }
+
+  /* Navigation */
+  .nav-group-title {
+    @apply px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-black/40;
+  }
+  .nav-link {
+    @apply flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm font-medium text-black/70 transition-colors hover:bg-black/[0.04] hover:text-ink;
+  }
+  .nav-link-active {
+    @apply bg-brand-50 font-semibold text-brand-900 hover:bg-brand-50;
+  }
+
+  /* A collapsible form panel that still looks like an action, not an empty card. */
+  .disclosure {
+    @apply card overflow-hidden;
+  }
+  .disclosure > summary {
+    @apply flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50/60;
+  }
+  .disclosure[open] > summary {
+    @apply border-b border-line bg-brand-50/40;
+  }
+  .disclosure > summary::after {
+    content: '+';
+    @apply text-base font-bold leading-none text-brand-700;
+  }
+  .disclosure[open] > summary::after {
+    content: '−';
+  }
+
+  /* Tables */
+  .data-table {
+    @apply w-full border-collapse text-right text-sm;
+  }
+  .data-table thead th {
+    @apply sticky top-0 z-10 whitespace-nowrap border-b border-line bg-[#fafbf9] px-3 py-2.5 text-xs font-bold text-black/55;
+  }
+  .data-table tbody td {
+    @apply border-b border-line/70 px-3 py-2.5 align-top;
+  }
+  .data-table tbody tr:hover {
+    @apply bg-black/[0.015];
+  }
+  .data-table tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  /* Badges */
+  .badge {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold;
+  }
+  .badge-neutral { @apply badge bg-black/[0.05] text-black/70; }
+  .badge-success { @apply badge bg-brand-50 text-brand-800; }
+  .badge-warning { @apply badge bg-warning-50 text-warning-800; }
+  .badge-danger { @apply badge bg-danger-50 text-danger-700; }
+  .badge-info { @apply badge bg-info-50 text-info-800; }
+}
+
+/* Receipt printing: the portal copy (.print-only) is the only thing that prints. */
+.print-only { display: none; }
+
+@media print {
+  body > *:not(.print-only) { display: none !important; }
+  .print-only { display: block !important; }
+  body * { visibility: visible !important; }
+  .receipt-print {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: #fff;
+    color: #000;
+    font-size: 12px;
+  }
+  html, body { height: auto !important; overflow: hidden !important; }
+  @page { margin: 10mm; }
 }

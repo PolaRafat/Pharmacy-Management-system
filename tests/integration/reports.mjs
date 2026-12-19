@@ -146,7 +146,9 @@ try {
     assert.equal(past.status, 200);
     assert.equal(past.data.totals.count, 0);
     assert.equal(past.data.totals.revenue, 0);
-    assert.deepEqual(past.data.rows, []);
+    /* Every day in the range is present, with zeros on the quiet ones. */
+    assert.equal(past.data.rows.length, 11);
+    assert.equal(past.data.rows.every((row) => row.revenue === 0 && row.count === 0), true);
     const backwards = await call(`/api/admin/reports/sales?range=custom&from=${shift(1)}&to=${shift(-1)}`, 'GET', undefined, pharmacist);
     assert.equal(backwards.status, 400);
     const nonsense = await call('/api/admin/reports/sales?range=custom&from=2026-02-30&to=2026-03-01', 'GET', undefined, pharmacist);

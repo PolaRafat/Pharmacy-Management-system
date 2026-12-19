@@ -550,25 +550,28 @@ export interface SupplierReviewRow {
  */
 export async function supplierReview(): Promise<SupplierReviewRow[]> {
   const rows = await query<{
-    id: string; name: string; stored: number; opening: number; received: number;
-    payments: number; returns: number; legacy_paid: number; header_only: number; items_missing: number;
+    id: string; name: string; stored: number; opening: number; adjustments: number; received: number;
+    payments: number; returns: number; legacy_paid: number; header_only: number;
   }>(
     `select s.id, s.name, s.balance::float as stored,
             coalesce((select sum(e.amount) from pharmacy.supplier_ledger_entries e where e.supplier_id = s.id and e.kind = 'OPENING'), 0)::float as opening,
+            coalesce((select sum(e.amount) from pharmacy.supplier_ledger_entries e where e.supplier_id = s.id and e.kind = 'ADJUSTMENT'), 0)::float as adjustments,
             coalesce((select sum(p.total) from pharmacy.purchases p where p.supplier_id = s.id and p.status = 'Received'), 0)::float as received,
             coalesce((select sum(sp.amount) from pharmacy.supplier_payments sp where sp.supplier_id = s.id), 0)::float as payments,
             coalesce((select sum(pr.total) from pharmacy.purchase_returns pr where pr.supplier_id = s.id), 0)::float as returns,
             coalesce((select sum(p.paid) from pharmacy.purchases p where p.supplier_id = s.id), 0)::float as legacy_paid,
             (select count(*)::int from pharmacy.purchases p where p.supplier_id = s.id
-              and not exists (select 1 from pharmacy.purchase_items i where i.purchase_id = p.id)) as header_only,
-            (select count(*)::int from pharmacy.purchases p where p.supplier_id = s.id) as items_missing
+              and not exists (select 1 from pharmacy.purchase_items i where i.purchase_id = p.id)) as header_only
        from pharmacy.suppliers s order by s.name`,
   );
   return rows.map((row) => {
-    const calculated = round2(row.opening + row.received - row.payments - row.returns);
+    /* The transaction-based balance: what was received, less what was paid and returned.
+       The opening entry is shown for context but is not added on top, because the balances
+       were rebuilt from these documents and the opening was superseded by that rebuild. */
+    const calculated = round2(row.received - row.payments - row.returns);
     const difference = round2(row.stored - calculated);
     let status: ReviewStatus = 'Matched';
-    let note = 'الرصيد المسجّل مطابق للحساب من السجل.';
+    let note = 'الرصيد المسجّل مطابق للحساب من المستندات.';
     if (Math.abs(difference) > 0.005) {
       if (row.legacy_paid > 0 && Math.abs(Math.abs(difference) - row.legacy_paid) < 0.005) {
         status = 'Needs Manual Review';
@@ -578,7 +581,7 @@ export async function supplierReview(): Promise<SupplierReviewRow[]> {
         note = `فيه ${row.header_only} طلب شراء بدون بنود، فمش ممكن تأكيد قيمته من السجلات.`;
       } else {
         status = 'Difference Found';
-        note = 'الرصيد المسجّل مختلف عن الحساب من السجل، ويحتاج مراجعة يدوية.';
+        note = 'الرصيد المسجّل مختلف عن الحساب من المستندات، ويحتاج مراجعة يدوية.';
       }
     }
     return {
