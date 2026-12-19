@@ -205,7 +205,8 @@ async function AdminView({ view, staff, customerId, params }: {
             {batch.expiryDate ?? 'غير محدد'}
           </span>,
           batch.availableQuantity, money(batch.unitCost), batch.supplierName ?? '—', batch.purchaseNo ?? '—',
-          batch.status === 'Active' ? 'متاحة' : batch.status === 'Depleted' ? 'خلصت' : 'مسحوبة',
+          batch.status === 'Active' ? <Badge tone="success">متاحة</Badge>
+            : batch.status === 'Depleted' ? <Badge tone="neutral">خلصت</Badge> : <Badge tone="warning">مسحوبة</Badge>,
           <Link className="text-brand-800 underline" href={`/admin?view=batches&batch=${encodeURIComponent(batch.id)}`}>تفاصيل</Link>])} />
       <Pager page={result.pages ? page : 1} pages={result.pages} params={{ view: 'batches', q: filters.search, expiry: filters.expiry, supplier: filters.supplierId, sort: filters.sort }} />
     </div>;
@@ -469,7 +470,8 @@ async function AdminView({ view, staff, customerId, params }: {
     return <div className="space-y-4">{edit && <PurchaseForm suppliers={suppliers} items={items} />}
       <Table columns={['طلب الشراء','المورد','التاريخ','متوقع','الحالة','الإجمالي','المستلم','المتبقي','']}
         rows={rows.map((row) => [<bdi dir="ltr">{row.no}</bdi>,row.supplier ?? 'مش محدد',row.day,row.expected ?? 'مش محدد',
-          states[row.status] ?? row.status,money(row.total),money(row.received),
+          row.status === 'Received' ? <Badge tone="success">اتستلم</Badge> : row.status === 'Partially received' ? <Badge tone="warning">استلام جزئي</Badge> : <Badge tone="neutral">قيد الانتظار</Badge>,
+          money(row.total),money(row.received),
           <span className={row.remaining > 0 ? 'font-bold text-amber-700' : 'text-green-700'}>{money(row.remaining)}</span>,
           <Link className="text-brand-800 underline" href={`/admin?view=purchases&purchase=${encodeURIComponent(row.id)}`}>استلام وتفاصيل</Link>])} /></div>;
   }
@@ -851,13 +853,17 @@ async function AdminView({ view, staff, customerId, params }: {
           <Link className="btn-ghost btn-sm" href="/admin?view=reports&range=week">التفاصيل</Link>
         </div>
         <div className="p-4">
-          <div className="flex h-40 items-end justify-between gap-2">
-            {trend.rows.map((row) => <div key={row.bucket} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-              <span className="num text-[10px] text-black/45">{row.revenue ? Math.round(row.revenue) : ''}</span>
-              <div className="flex w-full flex-1 items-end">
-                <div className="w-full rounded-t bg-brand-500/85" style={{ height: `${Math.max(2, (row.revenue / peak) * 100)}%` }} title={`${row.bucket}: ${money(row.revenue)}`} />
+          <div className="flex h-44 items-stretch gap-2">
+            {trend.rows.map((row) => <div key={row.bucket} className="flex min-w-0 flex-1 flex-col items-center">
+              <span className="num h-4 text-[10px] leading-4 text-black/45">{row.revenue ? Math.round(row.revenue) : ''}</span>
+              <div className="relative w-full flex-1">
+                <div
+                  className="absolute inset-x-0 bottom-0 rounded-t bg-brand-500/85"
+                  style={{ height: `${Math.max(3, (row.revenue / peak) * 100)}%` }}
+                  title={`${row.bucket}: ${money(row.revenue)}`}
+                />
               </div>
-              <span className="truncate text-[10px] text-black/45">{row.bucket.slice(5)}</span>
+              <span className="mt-1.5 truncate text-[10px] text-black/45">{row.bucket.slice(5)}</span>
             </div>)}
           </div>
           <p className="mt-3 text-xs text-black/45">إجمالي الأسبوع {money(trend.totals.revenue)} من {trend.totals.count} فاتورة، وصافي بعد المرتجعات {money(trend.totals.net)}.</p>

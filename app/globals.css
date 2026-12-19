@@ -15,6 +15,12 @@ body {
 }
 
 @layer base {
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
   :focus-visible {
     @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-page;
   }
@@ -25,6 +31,12 @@ body {
 }
 
 @layer components {
+  /* Grid and flex children shrink instead of forcing the page wider than the screen. */
+  .grid > *,
+  .flex > * {
+    min-width: 0;
+  }
+
   /* Surfaces */
   .card {
     @apply rounded-card border border-line bg-white shadow-card;
@@ -86,10 +98,10 @@ body {
 
   /* Navigation */
   .nav-group-title {
-    @apply px-3 pb-1 pt-4 text-[11px] font-bold uppercase tracking-wide text-black/40;
+    @apply px-3 pb-1 pt-3 text-[11px] font-bold uppercase tracking-wide text-black/40;
   }
   .nav-link {
-    @apply flex items-center gap-2.5 rounded-control px-3 py-2 text-sm font-medium text-black/70 transition-colors hover:bg-black/[0.04] hover:text-ink;
+    @apply flex items-center gap-2.5 rounded-control px-3 py-1.5 text-sm font-medium text-black/70 transition-colors hover:bg-black/[0.04] hover:text-ink;
   }
   .nav-link-active {
     @apply bg-brand-50 font-semibold text-brand-900 hover:bg-brand-50;

@@ -29,6 +29,9 @@ export interface SalesReport {
 /** Daily or monthly sales from the stored invoices, with returns and refunds netted off. */
 export async function salesReport(range: Range, group: GroupKind): Promise<SalesReport> {
   const bucket = group === 'month' ? "date_trunc('month', d.day)::date::text" : 'd.day::text';
+  const series = group === 'month'
+    ? "select generate_series(date_trunc('month', $1::date), date_trunc('month', $2::date), interval '1 month')::date as day"
+    : "select generate_series($1::date, $2::date, interval '1 day')::date as day";
   const rows = await query<{ bucket: string; revenue: number; count: number; cash: number; credit: number; returned: number; refunded: number }>(
     `with inv as (
        select ${CAIRO_DATE('created_at')} as day, total::float as total, payment
@@ -46,7 +49,7 @@ export async function salesReport(range: Range, group: GroupKind): Promise<Sales
           and ${CAIRO_DATE('f.completed_at')} between $1::date and $2::date
         group by 1
      ), days as (
-       select day from inv union select day from ret union select day from ref
+       ${series}
      )
      select ${bucket} as bucket,
             coalesce(sum(i.total), 0)::float as revenue,

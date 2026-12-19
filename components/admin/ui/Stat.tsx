@@ -18,12 +18,12 @@ export function Stat({ label, value, hint, tone = 'neutral', icon: Icon }: {
   tone?: Tone;
   icon?: ComponentType<SVGProps<SVGSVGElement>>;
 }) {
-  return <div className="card p-4">
+  return <div className="card p-3.5 sm:p-4">
     <div className="flex items-start justify-between gap-3">
       <p className="text-xs font-medium text-black/55">{label}</p>
       {Icon && <span className={`grid h-8 w-8 place-items-center rounded-control ${TONE[tone]}`}><Icon width={16} height={16} /></span>}
     </div>
-    <p className="num mt-2 text-xl font-bold tracking-tight">{value}</p>
+    <p className="num mt-1.5 text-lg font-bold tracking-tight sm:mt-2 sm:text-xl">{value}</p>
     {hint && <p className="mt-1 text-xs text-black/45">{hint}</p>}
   </div>;
 }
