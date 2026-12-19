@@ -121,8 +121,9 @@ export function StockMovements({ items, reload }: { items: { id: string; name: s
             <td className="px-3 py-2" dir="ltr">{movement.qtyAfter}</td>
             <td className="px-3 py-2 text-xs text-black/70">
               {movement.referenceType
-                ? <span><bdi dir="ltr">{movement.referenceId}</bdi><br />{REFERENCE_LABELS[movement.referenceType] ?? movement.referenceType}</span>
-                : movement.reason ?? '—'}
+                ? <span><bdi dir="ltr">{movement.referenceId}</bdi> · {REFERENCE_LABELS[movement.referenceType] ?? movement.referenceType}</span>
+                : '—'}
+              {movement.reason && <span className="block text-[11px] text-black/50">{movement.reason}</span>}
             </td>
             <td className="whitespace-nowrap px-3 py-2">{movement.staffName ?? '—'}</td>
             <td className="whitespace-nowrap px-3 py-2" dir="ltr">{when(movement.createdAt)}</td>
