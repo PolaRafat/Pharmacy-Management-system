@@ -51,7 +51,7 @@ export function StoreHeader({ pharmacy, nav }: { pharmacy: { name: string; branc
       </div>
 
       <div className="bg-leaf-500">
-        <div className="sf-container flex items-center gap-5 overflow-x-auto py-0.5 sf-scroll-x">
+        <div className="sf-container sf-scroll-x flex snap-x items-center gap-5 overflow-x-auto py-0.5">
           <Link href="/shop" className="sf-navlink">كل المنتجات</Link>
           {nav.map((item) => (
             <Link key={item.id} href={`/shop?cat=${item.id}`} className="sf-navlink">{item.label}</Link>
