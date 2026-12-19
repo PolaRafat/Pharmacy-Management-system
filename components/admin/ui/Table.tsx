@@ -17,5 +17,8 @@ export function Table({ columns, rows, empty = 'مفيش بيانات في ال�
         <tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </div>
+    {columns.length > 4 && <p className="border-t border-line px-3 py-1.5 text-[11px] text-black/40 sm:hidden">
+      اسحب الجدول أفقيًا لرؤية بقية الأعمدة.
+    </p>}
   </div>;
 }

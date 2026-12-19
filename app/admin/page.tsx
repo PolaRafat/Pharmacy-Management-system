@@ -128,8 +128,8 @@ async function AdminView({ view, staff, customerId, params }: {
     const edit = can(staff, 'medicine.update');
     return <div className="space-y-4">
       <div className="flex flex-wrap gap-2 text-sm">
-        <Link className="btn-ghost" href="/admin?view=batches">الدفعات</Link>
-        <Link className="btn-ghost" href="/admin?view=expiry">الصلاحية</Link>
+        <Link className="btn-secondary btn-sm" href="/admin?view=batches">الدفعات</Link>
+        <Link className="btn-secondary btn-sm" href="/admin?view=expiry">الصلاحية</Link>
       </div>
       {can(staff, 'medicine.create') && <StockEditor prices={prices} />}
       <Table columns={['الصنف','المخزون','صالح للبيع','أقرب صلاحية','الحد الأدنى','السعر','الدفعات', ...(edit ? ['الإجراء'] : [])]}
@@ -766,22 +766,22 @@ async function AdminView({ view, staff, customerId, params }: {
       stored: sum.stored + row.stored, calculated: sum.calculated + row.calculated, difference: sum.difference + row.difference,
     }), { stored: 0, calculated: 0, difference: 0 });
     return <div className="space-y-4">
-      <p className="card p-4 text-sm">الصفحة دي للعرض بس. بتحسب رصيد كل مورد من السجل (رصيد افتتاحي + مشتريات مستلمة − دفعات − مرتجعات) وتقارنه بالرصيد المسجّل، ومش بتعدّل أي رصيد.</p>
+      <p className="card p-4 text-sm">الصفحة دي للعرض بس. بتحسب رصيد كل مورد من المستندات (مشتريات مستلمة − دفعات − مرتجعات) وتقارنه بالرصيد المسجّل، ومش بتعدّل أي رصيد. الرصيد الافتتاحي معروض للعلم ومش بيتضاف، لأن الأرصدة الحالية اتبنت على المستندات نفسها.</p>
       <div className="grid gap-3 sm:grid-cols-3">
         {([['إجمالي الأرصدة المسجّلة', money(totals.stored)], ['الإجمالي المحسوب من السجل', money(totals.calculated)], ['إجمالي الفرق', money(totals.difference)]] as [string, React.ReactNode][]).map(([label, value]) =>
           <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-lg">{value}</strong></div>)}
       </div>
       <div className="card overflow-x-auto"><table className="w-full text-right text-sm">
         <thead className="border-b bg-brand-50"><tr>
-          {['المورد', 'الرصيد المسجّل', 'افتتاحي', 'مشتريات مستلمة', 'دفعات', 'مرتجعات', 'المحسوب', 'الفرق', 'الحالة'].map((column) =>
+          {['المورد', 'الرصيد المسجّل', 'مشتريات مستلمة', 'دفعات', 'مرتجعات', 'المحسوب', 'الفرق', 'الحالة'].map((column) =>
             <th scope="col" className="whitespace-nowrap px-3 py-3" key={column}>{column}</th>)}
         </tr></thead>
         <tbody className="divide-y">{rows.map((row) => <tr key={row.id}>
           <td className="px-3 py-3 align-top"><Link className="font-semibold text-brand-800 underline" href={`/admin?view=suppliers&supplier=${encodeURIComponent(row.id)}`}>{row.name}</Link>
+            <span className="block text-xs text-black/60">افتتاحي {money(row.opening)}</span>
             {row.legacyPaid > 0 && <span className="block text-xs text-black/60">مسجّل قديمًا كمدفوع: {money(row.legacyPaid)}</span>}
             {row.note && <span className="mt-1 block text-xs text-black/60">{row.note}</span>}</td>
           <td className="px-3 py-3 align-top">{money(row.stored)}</td>
-          <td className="px-3 py-3 align-top">{money(row.opening)}</td>
           <td className="px-3 py-3 align-top">{money(row.received)}</td>
           <td className="px-3 py-3 align-top">{money(row.payments)}</td>
           <td className="px-3 py-3 align-top">{money(row.returns)}</td>
@@ -790,7 +790,7 @@ async function AdminView({ view, staff, customerId, params }: {
           <td className="px-3 py-3 align-top"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs ${statusStyle[row.status] ?? ''}`}>{statusLabel[row.status] ?? row.status}</span></td>
         </tr>)}</tbody>
       </table></div>
-      <p className="text-xs text-black/60">الحساب بيستخدم نفس قاعدة السجل، فالفرق معناه إن الرصيد المسجّل والسجل مش متفقين، مش إن فيه معادلتين. المبالغ المسجّلة في purchases.paid حقل قديم وبتتعرض للعلم بس ومش بتُحتسب كدفعة، لأن بعض الأرصدة اتبنت وهي متضمنة بالفعل. الطلبات اللي من غير بنود بتظهر كـ«بيانات تاريخية ناقصة» لأن قيمتها مش قابلة للتأكيد من السجلات.</p>
+      <p className="text-xs text-black/60">المحسوب = المشتريات المستلمة − الدفعات − المرتجعات، وهو الأساس اللي اتبنت عليه الأرصدة. الرصيد الافتتاحي معروض للعلم بس ومش بيتضاف فوقهم، لأن إعادة البناء استبدلته. الفرق معناه إن الرصيد المسجّل والمستندات مش متفقين. المبالغ المسجّلة في purchases.paid حقل قديم وبتتعرض للعلم بس ومش بتُحتسب كدفعة، لأن بعض الأرصدة اتبنت وهي متضمنة بالفعل. الطلبات اللي من غير بنود بتظهر كـ«بيانات تاريخية ناقصة» لأن قيمتها مش قابلة للتأكيد من السجلات.</p>
     </div>;
   }
   if (view === 'sales') {

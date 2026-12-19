@@ -268,7 +268,7 @@ export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; nam
     } catch { setMessage('الاتصال مش متاح. جرّب تاني.'); }
     finally { setBusy(false); }
   }
-  return <details className="card p-4"><summary className="cursor-pointer font-semibold text-brand-800">سجّل طلب شراء تجريبي</summary>
+  return <details className="disclosure"><summary>سجّل طلب شراء تجريبي</summary>
     <form onSubmit={submit} className="mt-4 space-y-3">
       <p className="text-sm text-black/60">الطلب داخلي للتجربة. مش بيبعت رسالة للمورد ومفيش دفع حقيقي. رقم الدفعة وتاريخ الصلاحية مطلوبين عشان تقدر تستلم الطلب بعدين.</p>
       <div className="grid gap-3 sm:grid-cols-2"><label><span className="label">المورد</span><select className="input" name="supplier" required>

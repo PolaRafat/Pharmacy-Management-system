@@ -107,6 +107,24 @@ body {
     @apply bg-brand-50 font-semibold text-brand-900 hover:bg-brand-50;
   }
 
+  /* A collapsible form panel that still looks like an action, not an empty card. */
+  .disclosure {
+    @apply card overflow-hidden;
+  }
+  .disclosure > summary {
+    @apply flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50/60;
+  }
+  .disclosure[open] > summary {
+    @apply border-b border-line bg-brand-50/40;
+  }
+  .disclosure > summary::after {
+    content: '+';
+    @apply text-base font-bold leading-none text-brand-700;
+  }
+  .disclosure[open] > summary::after {
+    content: '−';
+  }
+
   /* Tables */
   .data-table {
     @apply w-full border-collapse text-right text-sm;
