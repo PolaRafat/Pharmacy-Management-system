@@ -57,9 +57,9 @@ test('an adjustment needs a real reason', () => {
 
 test('movement lines merge duplicates, cancel out and stay ordered', () => {
   assert.deepEqual(normalizeLines([{ medicineId: 'm2', qtyChange: 2 }, { medicineId: 'm1', qtyChange: 1 }]),
-    [{ medicineId: 'm1', qtyChange: 1 }, { medicineId: 'm2', qtyChange: 2 }]);
+    [{ medicineId: 'm1', qtyChange: 1, batchId: null }, { medicineId: 'm2', qtyChange: 2, batchId: null }]);
   assert.deepEqual(normalizeLines([{ medicineId: 'm1', qtyChange: 2 }, { medicineId: 'm1', qtyChange: 3 }]),
-    [{ medicineId: 'm1', qtyChange: 5 }]);
+    [{ medicineId: 'm1', qtyChange: 5, batchId: null }]);
   assert.deepEqual(normalizeLines([{ medicineId: 'm1', qtyChange: 1 }, { medicineId: 'm1', qtyChange: -1 }]), []);
   assert.equal(code(() => normalizeLines([{ medicineId: 'bad id', qtyChange: 1 }])), 'bad_quantity');
   assert.equal(code(() => normalizeLines([{ medicineId: 'm1', qtyChange: 0 }])), 'bad_quantity');

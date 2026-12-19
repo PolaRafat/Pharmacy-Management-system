@@ -5,6 +5,9 @@ export type Action =
   | 'medicine.update'
   | 'medicine.price'
   | 'medicine.delete'
+  | 'batch.create'
+  | 'batch.update'
+  | 'stock.writeoff'
   | 'sale.create'
   | 'staff.manage';
 
@@ -22,6 +25,9 @@ export function can(user: Pick<StaffUser, 'role'> | null, action: Action): boole
   switch (action) {
     case 'medicine.create':
     case 'medicine.update':
+    case 'batch.create':
+    case 'batch.update':
+    case 'stock.writeoff':
       return user.role === 'Pharmacist' || user.role === 'Inventory';
     case 'sale.create':
       return user.role === 'Pharmacist' || user.role === 'Cashier';

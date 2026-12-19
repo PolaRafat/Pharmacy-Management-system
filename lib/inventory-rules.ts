@@ -26,9 +26,14 @@ const MAX_REASON = 200;
 
 export type InventoryErrorCode =
   | 'bad_quantity'
+  | 'bad_batch'
+  | 'bad_date'
+  | 'bad_money'
   | 'reason_required'
   | 'not_found'
   | 'inactive'
+  | 'expired_batch'
+  | 'batch_conflict'
   | 'insufficient_stock'
   | 'duplicate_movement';
 
@@ -56,11 +61,16 @@ export function inventoryFailure(error: unknown): { error: string; status: numbe
   if (!(error instanceof InventoryError)) return null;
   switch (error.code) {
     case 'bad_quantity':
+    case 'bad_batch':
+    case 'bad_date':
+    case 'bad_money':
     case 'reason_required':
       return { error: error.code, status: 400 };
     case 'not_found':
       return { error: error.code, status: 404 };
     case 'inactive':
+    case 'expired_batch':
+    case 'batch_conflict':
       return { error: error.code, status: 409 };
     case 'insufficient_stock':
       return { error: error.code, status: 409, extra: { items: error.shortages } };
@@ -108,31 +118,162 @@ export function validateReason(value: unknown): string {
 export interface StockLine {
   medicineId: string;
   qtyChange: number;
+  /** When set, the change applies to this batch instead of the medicine total. */
+  batchId?: string | null;
 }
 
-/** Collapses lines for the same medicine and drops lines that cancel out. */
+/** Collapses lines for the same medicine and batch, and drops lines that cancel out. */
 export function normalizeLines(lines: StockLine[]): StockLine[] {
-  const merged = new Map<string, number>();
+  const merged = new Map<string, StockLine>();
   for (const line of lines) {
     if (!line || typeof line.medicineId !== 'string' || !/^[a-zA-Z0-9_-]{1,60}$/.test(line.medicineId)) {
       throw new InventoryError('bad_quantity', 'Unknown medicine in the movement');
     }
     const change = validateChange(line.qtyChange);
-    merged.set(line.medicineId, (merged.get(line.medicineId) ?? 0) + change);
+    const batchId = line.batchId ?? null;
+    if (batchId !== null && !/^[a-zA-Z0-9_-]{1,60}$/.test(batchId)) {
+      throw new InventoryError('bad_quantity', 'Unknown batch in the movement');
+    }
+    const key = `${line.medicineId}|${batchId ?? ''}`;
+    const current = merged.get(key);
+    if (current) current.qtyChange += change;
+    else merged.set(key, { medicineId: line.medicineId, qtyChange: change, batchId });
   }
   const result: StockLine[] = [];
-  for (const [medicineId, qtyChange] of merged) {
-    if (qtyChange === 0) continue;
-    validateChange(qtyChange);
-    result.push({ medicineId, qtyChange });
+  for (const line of merged.values()) {
+    if (line.qtyChange === 0) continue;
+    validateChange(line.qtyChange);
+    result.push(line);
   }
-  return result.sort((a, b) => a.medicineId.localeCompare(b.medicineId));
+  return result.sort((a, b) => a.medicineId.localeCompare(b.medicineId)
+    || String(a.batchId ?? '').localeCompare(String(b.batchId ?? '')));
+}
+
+/* ---------- dates and expiry ---------- */
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Today's date in the pharmacy's timezone, as YYYY-MM-DD. */
+export function todayInCairo(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(now);
+}
+
+export function isDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  /* Round-tripping rejects days that do not exist, such as 30 February. */
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/** Whole days from today until the date; negative when it has passed. */
+export function daysUntil(date: string, today: string): number {
+  const from = Date.parse(`${today}T00:00:00Z`);
+  const to = Date.parse(`${date}T00:00:00Z`);
+  return Math.round((to - from) / 86_400_000);
+}
+
+export const EXPIRY_BUCKETS = ['expired', 'd30', 'd60', 'd90', 'later', 'unknown'] as const;
+export type ExpiryBucket = (typeof EXPIRY_BUCKETS)[number];
+
+/** Which expiry window a batch falls in. A batch expiring today is still sellable. */
+export function expiryBucket(expiryDate: string | null, today: string): ExpiryBucket {
+  if (!expiryDate) return 'unknown';
+  const days = daysUntil(expiryDate, today);
+  if (days < 0) return 'expired';
+  if (days <= 30) return 'd30';
+  if (days <= 60) return 'd60';
+  if (days <= 90) return 'd90';
+  return 'later';
+}
+
+export interface BatchStock {
+  id: string;
+  medicineId: string;
+  available: number;
+  expiryDate: string | null;
+  status: string;
+  createdAt?: string;
+}
+
+export interface Allocation {
+  batchId: string;
+  qty: number;
+}
+
+/** Sellable batches are active, have stock, and have not expired. */
+export function isSellable(batch: BatchStock, today: string): boolean {
+  if (batch.status !== 'Active' || batch.available <= 0) return false;
+  return !batch.expiryDate || batch.expiryDate >= today;
+}
+
+/** Orders sellable batches by earliest expiry (unknown expiry last). */
+export function fefoOrder(batches: BatchStock[], today: string): BatchStock[] {
+  return batches
+    .filter((batch) => isSellable(batch, today))
+    .sort((a, b) => {
+      if (a.expiryDate !== b.expiryDate) {
+        if (!a.expiryDate) return 1;
+        if (!b.expiryDate) return -1;
+        return a.expiryDate < b.expiryDate ? -1 : 1;
+      }
+      const created = String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''));
+      return created !== 0 ? created : a.id.localeCompare(b.id);
+    });
+}
+
+/** First expired, first out: takes the requested quantity from the earliest expiring stock. */
+export function allocateFefo(
+  batches: BatchStock[],
+  qty: number,
+  today: string,
+): { allocations: Allocation[]; shortage: number } {
+  const wanted = validateQuantity(qty);
+  const ordered = fefoOrder(batches, today);
+  const allocations: Allocation[] = [];
+  let remaining = wanted;
+  for (const batch of ordered) {
+    if (remaining === 0) break;
+    const take = Math.min(batch.available, remaining);
+    if (take <= 0) continue;
+    allocations.push({ batchId: batch.id, qty: take });
+    remaining -= take;
+  }
+  return { allocations, shortage: remaining };
+}
+
+/* ---------- batch field validation ---------- */
+
+export function validateBatchNumber(value: unknown): string {
+  const batch = typeof value === 'string' ? value.trim() : '';
+  if (batch.length < 1 || batch.length > 40 || !/^[\p{L}\p{N}][\p{L}\p{N}\-_.\/ ]*$/u.test(batch)) {
+    throw new InventoryError('bad_batch', 'Batch number must be 1 to 40 letters, digits, dots, dashes or slashes');
+  }
+  return batch;
+}
+
+export function validateDate(value: unknown, field: string): string {
+  if (!isDate(value)) throw new InventoryError('bad_date', `${field} must be a valid date`);
+  return value;
+}
+
+export function validateOptionalDate(value: unknown, field: string): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  return validateDate(value, field);
+}
+
+export function validateMoney(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1_000_000) {
+    throw new InventoryError('bad_money', `${field} must be a number between 0 and 1000000`);
+  }
+  return Math.round(value * 100) / 100;
 }
 
 export interface MovementQuery {
   page: number;
   pageSize: number;
   medicineId?: string;
+  batchId?: string;
   types?: MovementType[];
   from?: string;
   to?: string;
@@ -183,6 +324,12 @@ export function parseMovementFilters(params: URLSearchParams): ParsedFilters {
     filters[name] = raw;
   }
   if (filters.from && filters.to && filters.from > filters.to) return { ok: false, error: 'bad_date_range' };
+
+  const batchId = params.get('batchId');
+  if (batchId) {
+    if (!ID.test(batchId)) return { ok: false, error: 'bad_batch' };
+    filters.batchId = batchId;
+  }
 
   const referenceType = params.get('referenceType');
   if (referenceType) {

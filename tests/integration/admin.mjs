@@ -39,7 +39,7 @@ try {
  const edit=await http(`/api/admin/medicines?id=${id}`,'PATCH',{name:'Inventory QA edited',qty:5,min:2,sell:99,reason:'QA count adjustment'},inventory);assert.equal(edit.status,200);
  const record=(await db.query('select name, qty, sell::float from pharmacy.medicines where id=$1',[id])).rows[0];
  assert.deepEqual(record,{name:'Inventory QA edited',qty:5,sell:0});
- const purchase=await http('/api/admin/purchases','POST',{items:[{id:'m01',qty:3}], supplierId:'s01', receive:true},inventory);
+ const purchase=await http('/api/admin/purchases','POST',{items:[{id:'m01',qty:3,batchNumber:'B-QA-1',expiryDate:'2027-06-30',cost:45}], supplierId:'s01', receive:true},inventory);
  assert.equal(purchase.status,201);
  assert.equal((await purchase.json()).purchase.total,135);
  assert.equal(await stock(),121);

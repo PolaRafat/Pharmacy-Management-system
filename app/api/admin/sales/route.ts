@@ -1,6 +1,7 @@
 import { transaction } from '@/lib/db';
 import { body, fail, json } from '@/lib/http';
-import { applyMovements, inventoryFailure } from '@/lib/inventory';
+import { inventoryFailure } from '@/lib/inventory';
+import { sellFefo } from '@/lib/batches';
 import { parseCart, round2, shortages } from '@/lib/orders';
 import { can } from '@/lib/roles';
 import { currentStaff } from '@/lib/session';
@@ -25,8 +26,8 @@ export async function POST(request: Request): Promise<Response> {
         [cart.map((item) => item.id)],
       );
       const items = new Map(rows.map((row) => [row.id, row]));
-      const short = shortages(cart.map((line) => ({ medicineId: line.id, qty: line.qty })), items);
-      if (short.length) return fail('insufficient_stock', 409, { items: short });
+      const missing = shortages(cart.map((line) => ({ medicineId: line.id, qty: line.qty })), items);
+      if (missing.length) return fail('insufficient_stock', 409, { items: missing });
       const lines = cart.flatMap((line) => {
         const item = items.get(line.id);
         return item ? [{ ...line, name: item.name, price: item.sell, total: round2(item.sell * line.qty) }] : [];
@@ -47,7 +48,9 @@ export async function POST(request: Request): Promise<Response> {
         await client.query('insert into pharmacy.invoice_items (invoice_id,medicine_id,name,qty,price,line_total) values ($1,$2,$3,$4,$5,$6)',
           [id, line.id, line.name, line.qty, line.price, line.total]);
       }
-      await applyMovements(client, lines.map((line) => ({ medicineId: line.id, qtyChange: -line.qty })), {
+      /* Stock leaves the earliest expiring batches first, and every batch it touches
+         gets its own movement pointing at this invoice. */
+      await sellFefo(client, lines.map((line) => ({ medicineId: line.id, qty: line.qty })), {
         type: 'POS_SALE', reference: { type: 'invoice', id }, reason: `Sale ${no}`, userId: staff.id,
       });
       await client.query("insert into pharmacy.activity (kind,text_en,text_ar) values ('sale',$1,$2)", [`Sale ${no}`, `فاتورة ${no}`]);

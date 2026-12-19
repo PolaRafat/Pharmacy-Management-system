@@ -156,7 +156,7 @@ export function PointOfSale({ inventory, tax }: { inventory: StockRecord[]; tax:
   </section>;
 }
 
-export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; name:string }[]; items: { id:string; name:string }[] }) {
+export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; name:string }[]; items: { id:string; name:string; buy:number }[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -171,9 +171,19 @@ export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; nam
     try {
       const response = await fetch('/api/admin/purchases', { method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({
         supplierId: data.get('supplier'), expected: data.get('expected'), receive: data.get('receive') === 'on',
-        items: lines.map((line) => ({ id: data.get(`item-${line}`), qty: Number(data.get(`qty-${line}`)) })),
+        items: lines.map((line) => ({
+          id: data.get(`item-${line}`), qty: Number(data.get(`qty-${line}`)),
+          batchNumber: data.get(`batch-${line}`), expiryDate: data.get(`exp-${line}`),
+          manufactureDate: data.get(`mfg-${line}`) || undefined,
+          cost: data.get(`cost-${line}`) === '' ? undefined : Number(data.get(`cost-${line}`)),
+        })),
       }) });
-      if (!response.ok) { setMessage('مش قادر أسجّل طلب الشراء. راجع البيانات.'); return; }
+      if (!response.ok) {
+        const problem: { error?: string } = await response.json().catch(() => ({}));
+        setMessage(problem.error === 'batch_details_required' ? 'كل صنف محتاج رقم دفعة وتاريخ صلاحية عشان ينفع تستلمه.'
+          : 'مش قادر أسجّل طلب الشراء. راجع البيانات.');
+        return;
+      }
       const {purchase}: {purchase:{no:string; received:boolean}} = await response.json();
       setMessage(`اتسجّل ${purchase.no}${purchase.received ? ' واتضافت الكميات للمخزون.' : ' كطلب قيد الانتظار.'}`);
       setLines([0]); form.reset(); router.refresh();
@@ -182,14 +192,18 @@ export function PurchaseForm({ suppliers, items }: { suppliers: { id:string; nam
   }
   return <details className="card p-4"><summary className="cursor-pointer font-semibold text-brand-800">سجّل طلب شراء تجريبي</summary>
     <form onSubmit={submit} className="mt-4 space-y-3">
-      <p className="text-sm text-black/60">الطلب داخلي للتجربة. مش بيبعت رسالة للمورد ومفيش دفع حقيقي.</p>
+      <p className="text-sm text-black/60">الطلب داخلي للتجربة. مش بيبعت رسالة للمورد ومفيش دفع حقيقي. رقم الدفعة وتاريخ الصلاحية مطلوبين عشان تقدر تستلم الطلب بعدين.</p>
       <div className="grid gap-3 sm:grid-cols-2"><label><span className="label">المورد</span><select className="input" name="supplier" required>
         <option value="">اختار المورد</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
       </select></label><label><span className="label">موعد الاستلام المتوقع (اختياري)</span><input className="input" name="expected" type="date" /></label></div>
-      {lines.map((line) => <div className="grid items-end gap-2 sm:grid-cols-[2fr_1fr_auto]" key={line}>
+      {lines.map((line) => <div className="grid items-end gap-2 sm:grid-cols-3" key={line}>
         <label><span className="label">الصنف</span><select className="input" name={`item-${line}`} required><option value="">اختار صنف</option>{items.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
         <label><span className="label">الكمية</span><input className="input" name={`qty-${line}`} type="number" min={1} max={999} defaultValue={1} required /></label>
-        <button type="button" className="btn-ghost" disabled={lines.length === 1} onClick={() => setLines(lines.filter((key) => key !== line))}>شيل الصنف</button>
+        <label><span className="label">رقم الدفعة</span><input className="input" name={`batch-${line}`} dir="ltr" maxLength={40} placeholder="B-2026-01" /></label>
+        <label><span className="label">تاريخ الصلاحية</span><input className="input" name={`exp-${line}`} type="date" dir="ltr" /></label>
+        <label><span className="label">تاريخ التصنيع (اختياري)</span><input className="input" name={`mfg-${line}`} type="date" dir="ltr" /></label>
+        <label><span className="label">سعر الشراء للوحدة (اختياري)</span><input className="input" name={`cost-${line}`} type="number" min={0} step="0.01" dir="ltr" placeholder="سعر الصنف المسجّل" /></label>
+        <div className="sm:col-span-3"><button type="button" className="btn-ghost" disabled={lines.length === 1} onClick={() => setLines(lines.filter((key) => key !== line))}>شيل الصنف</button></div>
       </div>)}
       <button type="button" className="btn-ghost" disabled={lines.length >= 20} onClick={() => { setLines([...lines,nextKey]); setNextKey(nextKey+1); }}>أضف صنف تاني</button>
       <label className="block text-sm"><input type="checkbox" name="receive" className="me-2" /> استلم الأصناف وأضف الكميات للمخزون دلوقتي</label>

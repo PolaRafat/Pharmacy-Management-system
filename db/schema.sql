@@ -103,6 +103,23 @@ create table pharmacy.login_attempts (
   created_at timestamp with time zone default now() not null
 );
 
+create table pharmacy.medicine_batches (
+  id text not null,
+  medicine_id text not null,
+  batch_number text not null,
+  supplier_id text,
+  purchase_id text,
+  manufacture_date date,
+  expiry_date date,
+  initial_quantity integer default 0 not null,
+  available_quantity integer default 0 not null,
+  unit_cost numeric(12,2) default 0 not null,
+  selling_price numeric(12,2),
+  status text default 'Active'::text not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null
+);
+
 create table pharmacy.medicines (
   id text not null,
   name text not null,
@@ -158,7 +175,10 @@ create table pharmacy.purchase_items (
   medicine_id text,
   name text not null,
   qty integer not null,
-  cost numeric(12,2) not null
+  cost numeric(12,2) not null,
+  batch_number text,
+  expiry_date date,
+  manufacture_date date
 );
 
 create table pharmacy.purchases (
@@ -195,6 +215,7 @@ create table pharmacy.stock_movements (
   qty_after integer not null,
   reference_type text,
   reference_id text,
+  batch_id text,
   reason text,
   user_id integer,
   created_at timestamp with time zone default now() not null
@@ -245,6 +266,8 @@ alter table pharmacy.invoice_items add constraint invoice_items_pkey PRIMARY KEY
 alter table pharmacy.invoices add constraint invoices_pkey PRIMARY KEY (id);
 alter table pharmacy.login_attempts add constraint login_attempts_pkey PRIMARY KEY (id);
 alter table pharmacy.medicines add constraint medicines_pkey PRIMARY KEY (id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_pkey PRIMARY KEY (id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_medicine_batch_key UNIQUE (medicine_id, batch_number);
 alter table pharmacy.order_items add constraint order_items_pkey PRIMARY KEY (id);
 alter table pharmacy.orders add constraint orders_pkey PRIMARY KEY (id);
 alter table pharmacy.purchase_items add constraint purchase_items_pkey PRIMARY KEY (id);
@@ -277,6 +300,14 @@ alter table pharmacy.purchases add constraint purchases_supplier_id_fkey FOREIGN
 alter table pharmacy.sessions add constraint sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE CASCADE;
 alter table pharmacy.store_products add constraint store_products_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
 alter table pharmacy.stock_movements add constraint stock_movements_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.stock_movements add constraint stock_movements_batch_id_fkey FOREIGN KEY (batch_id) REFERENCES pharmacy.medicine_batches(id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_medicine_id_fkey FOREIGN KEY (medicine_id) REFERENCES pharmacy.medicines(id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_supplier_id_fkey FOREIGN KEY (supplier_id) REFERENCES pharmacy.suppliers(id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_purchase_id_fkey FOREIGN KEY (purchase_id) REFERENCES pharmacy.purchases(id);
+alter table pharmacy.medicine_batches add constraint medicine_batches_quantity_check CHECK (initial_quantity >= 0 AND available_quantity >= 0);
+alter table pharmacy.medicine_batches add constraint medicine_batches_cost_check CHECK (unit_cost >= 0 AND (selling_price IS NULL OR selling_price >= 0));
+alter table pharmacy.medicine_batches add constraint medicine_batches_dates_check CHECK (expiry_date IS NULL OR manufacture_date IS NULL OR expiry_date >= manufacture_date);
+alter table pharmacy.medicine_batches add constraint medicine_batches_status_check CHECK (status IN ('Active','Depleted','Withdrawn'));
 alter table pharmacy.stock_movements add constraint stock_movements_user_id_fkey FOREIGN KEY (user_id) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
 alter table pharmacy.purchases add constraint purchases_received_by_fkey FOREIGN KEY (received_by) REFERENCES pharmacy.users(id) ON DELETE SET NULL;
 
@@ -300,6 +331,14 @@ create index stock_movements_medicine_idx ON pharmacy.stock_movements USING btre
 create index stock_movements_created_idx ON pharmacy.stock_movements USING btree (created_at DESC);
 create index stock_movements_type_idx ON pharmacy.stock_movements USING btree (movement_type, created_at DESC);
 create index stock_movements_reference_idx ON pharmacy.stock_movements USING btree (reference_type, reference_id);
--- One movement of a given type per reference and medicine, so a retried sale,
--- receipt or cancellation cannot post the same stock change twice.
-create unique index stock_movements_reference_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, medicine_id) WHERE reference_id IS NOT NULL;
+create index stock_movements_batch_idx ON pharmacy.stock_movements USING btree (batch_id, created_at DESC);
+create index medicine_batches_medicine_idx ON pharmacy.medicine_batches USING btree (medicine_id, expiry_date);
+create index medicine_batches_expiry_idx ON pharmacy.medicine_batches USING btree (expiry_date, available_quantity);
+create index medicine_batches_supplier_idx ON pharmacy.medicine_batches USING btree (supplier_id);
+create index medicine_batches_purchase_idx ON pharmacy.medicine_batches USING btree (purchase_id);
+create index medicine_batches_number_idx ON pharmacy.medicine_batches USING btree (lower(batch_number));
+-- One movement of a given type per reference and batch (or per reference and
+-- medicine for rows recorded before batches existed), so a retried sale, receipt
+-- or cancellation cannot post the same stock change twice.
+create unique index stock_movements_batch_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, batch_id) WHERE reference_id IS NOT NULL AND batch_id IS NOT NULL;
+create unique index stock_movements_reference_unique ON pharmacy.stock_movements USING btree (movement_type, reference_type, reference_id, medicine_id) WHERE reference_id IS NOT NULL AND batch_id IS NULL;

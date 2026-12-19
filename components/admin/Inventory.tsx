@@ -2,32 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-
-export const MOVEMENT_LABELS: Record<string, string> = {
-  PURCHASE_RECEIVED: 'استلام مشتريات',
-  POS_SALE: 'بيع نقطة بيع',
-  ONLINE_ORDER_ACCEPTED: 'قبول طلب أونلاين',
-  ONLINE_ORDER_CANCELLED: 'إلغاء طلب أونلاين',
-  MANUAL_ADJUSTMENT: 'تسوية يدوية',
-  CUSTOMER_RETURN: 'مرتجع عميل',
-  SUPPLIER_RETURN: 'مرتجع مورد',
-  STOCK_CORRECTION: 'تصحيح مخزون',
-  OPENING_BALANCE: 'رصيد افتتاحي',
-};
-
-const REFERENCE_LABELS: Record<string, string> = {
-  invoice: 'فاتورة',
-  purchase: 'طلب شراء',
-  order: 'طلب',
-  medicine: 'صنف',
-  adjustment: 'تسوية',
-  migration: 'ترحيل',
-};
+import { MOVEMENT_LABELS, REFERENCE_LABELS } from '@/lib/labels';
 
 interface Movement {
   id: string;
   medicineId: string;
   medicineName: string;
+  batchId: string | null;
+  batchNumber: string | null;
   type: string;
   qtyChange: number;
   qtyBefore: number;
@@ -107,12 +89,13 @@ export function StockMovements({ items, reload }: { items: { id: string; name: s
     {data && data.movements.length > 0 && <div className="overflow-x-auto">
       <table className="w-full text-right text-sm">
         <thead className="border-b bg-brand-50"><tr>
-          {['الصنف', 'الحركة', 'التغيير', 'قبل', 'بعد', 'المرجع', 'الموظف', 'التاريخ'].map((column) =>
+          {['الصنف', 'الدفعة', 'الحركة', 'التغيير', 'قبل', 'بعد', 'المرجع', 'الموظف', 'التاريخ'].map((column) =>
             <th scope="col" className="whitespace-nowrap px-3 py-2" key={column}>{column}</th>)}
         </tr></thead>
         <tbody className="divide-y">
           {data.movements.map((movement) => <tr key={movement.id}>
             <td className="px-3 py-2">{movement.medicineName}</td>
+            <td className="whitespace-nowrap px-3 py-2 text-xs" dir="ltr">{movement.batchNumber ?? '—'}</td>
             <td className="whitespace-nowrap px-3 py-2">{MOVEMENT_LABELS[movement.type] ?? movement.type}</td>
             <td className={`whitespace-nowrap px-3 py-2 font-bold ${movement.qtyChange > 0 ? 'text-green-700' : 'text-red-700'}`} dir="ltr">
               {movement.qtyChange > 0 ? `+${movement.qtyChange}` : movement.qtyChange}
@@ -142,15 +125,31 @@ export function StockMovements({ items, reload }: { items: { id: string; name: s
   </section>;
 }
 
+interface BatchOption { id: string; batchNumber: string; availableQuantity: number; expiryDate: string | null }
+
 export function AdjustStock({ items, onDone }: { items: { id: string; name: string; qty: number }[]; onDone: () => void }) {
   const router = useRouter();
   const [medicineId, setMedicineId] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [batches, setBatches] = useState<BatchOption[]>([]);
   const [newQty, setNewQty] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   const current = items.find((item) => item.id === medicineId);
+  const currentBatch = batches.find((batch) => batch.id === batchId);
+  const recorded = batchId ? currentBatch?.availableQuantity : current?.qty;
+
+  useEffect(() => {
+    if (!medicineId) { setBatches([]); setBatchId(''); return; }
+    const controller = new AbortController();
+    fetch(`/api/admin/batches?medicineId=${encodeURIComponent(medicineId)}&pageSize=100`, { signal: controller.signal, headers: { accept: 'application/json' } })
+      .then((response) => (response.ok ? response.json() : { batches: [] }))
+      .then((data: { batches?: BatchOption[] }) => setBatches(data.batches ?? []))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [medicineId]);
 
   async function submit(): Promise<void> {
     setBusy(true);
@@ -159,17 +158,18 @@ export function AdjustStock({ items, onDone }: { items: { id: string; name: stri
       const response = await fetch('/api/admin/inventory/adjustments', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ medicineId, newQty: Number(newQty), reason }),
+        body: JSON.stringify({ medicineId, batchId: batchId || undefined, newQty: Number(newQty), reason }),
       });
       if (!response.ok) {
         const problem: { error?: string } = await response.json().catch(() => ({}));
         setFeedback(problem.error === 'reason_required' ? 'اكتب سبب التسوية (٣ حروف على الأقل).'
           : problem.error === 'bad_fields' ? 'راجع الصنف والكمية.'
+          : problem.error === 'insufficient_stock' ? 'المخزون المسجّل أقل من كده.'
           : 'مش قادر أسجّل التسوية دلوقتي.');
         return;
       }
-      const result: { changed: boolean; movement?: { qtyAfter: number } } = await response.json();
-      setFeedback(result.changed ? `اتسجّلت التسوية. المخزون بقى ${result.movement?.qtyAfter ?? newQty}.` : 'الكمية زي ما هي، مفيش تسوية.');
+      const result: { changed: boolean } = await response.json();
+      setFeedback(result.changed ? `اتسجّلت التسوية على ${batchId ? 'الدفعة' : 'إجمالي الصنف'}.` : 'الكمية زي ما هي، مفيش تسوية.');
       setNewQty('');
       setReason('');
       onDone();
@@ -181,14 +181,21 @@ export function AdjustStock({ items, onDone }: { items: { id: string; name: stri
   return <details className="card p-4">
     <summary className="cursor-pointer font-semibold text-brand-800">تسوية مخزون يدوية</summary>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <label><span className="label">الصنف</span><select className="input" value={medicineId} onChange={(event) => setMedicineId(event.target.value)}>
+      <label><span className="label">الصنف</span><select className="input" value={medicineId} onChange={(event) => { setMedicineId(event.target.value); setBatchId(''); }}>
         <option value="">اختار صنف</option>{items.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.qty}</option>)}
       </select></label>
+      <label><span className="label">الدفعة</span><select className="input" value={batchId} onChange={(event) => setBatchId(event.target.value)} disabled={!medicineId}>
+        <option value="">إجمالي الصنف</option>
+        {batches.map((batch) => <option key={batch.id} value={batch.id}>
+          {batch.batchNumber} · {batch.availableQuantity} · {batch.expiryDate ?? 'بدون صلاحية'}
+        </option>)}
+      </select></label>
       <label><span className="label">الكمية الفعلية بعد الجرد</span><input className="input" type="number" min={0} max={100000} dir="ltr" value={newQty} onChange={(event) => setNewQty(event.target.value)} /></label>
-      <label className="sm:col-span-2"><span className="label">سبب التسوية (مطلوب)</span><input className="input" maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="مثال: جرد شهري، تالف، فرق استلام" /></label>
+      <label><span className="label">سبب التسوية (مطلوب)</span><input className="input" maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="مثال: جرد شهري، تالف، فرق استلام" /></label>
     </div>
     <p className="mt-2 text-xs text-black/60">
-      {current ? `المخزون المسجّل حاليًا: ${current.qty}` : 'اختار صنف عشان تشوف المخزون المسجّل.'} التسوية بتتسجّل باسمك في حركة المخزون.
+      {recorded === undefined ? 'اختار صنف عشان تشوف المخزون المسجّل.' : `المسجّل حاليًا: ${recorded}.`}
+      {' '}تسوية إجمالي الصنف بتضيف دفعة تسوية لو الكمية زادت، أو بتخصم من أقرب دفعة انتهاءً لو قلت.
     </p>
     <button type="button" className="btn-primary mt-3" disabled={busy || !medicineId || newQty === '' || reason.trim().length < 3} onClick={() => void submit()}>
       {busy ? 'جاري التسجيل…' : 'سجّل التسوية'}

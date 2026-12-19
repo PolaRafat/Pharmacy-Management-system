@@ -140,8 +140,11 @@ try {
     const adjusted = await call('/api/admin/inventory/adjustments', 'POST', { medicineId: 'm01', newQty: 130, reason: 'جرد شهري' }, pharmacist);
     assert.equal(adjusted.status, 201);
     assert.equal(adjusted.data.changed, true);
-    assert.equal(adjusted.data.movement.qtyBefore, 117);
-    assert.equal(adjusted.data.movement.qtyAfter, 130);
+    /* The increase goes into a new adjustment batch, so the movement records that
+       batch going from 0 to the difference while the medicine reaches 130. */
+    assert.equal(adjusted.data.movement.qtyBefore, 0);
+    assert.equal(adjusted.data.movement.qtyAfter, 13);
+    assert.equal(adjusted.data.movement.batchId !== null, true);
     assert.equal(await qty('m01'), 130);
     const page = await movementRows('type=MANUAL_ADJUSTMENT&medicineId=m01');
     assert.equal(page.total, 1);
@@ -171,7 +174,7 @@ try {
 
   let purchaseId = null;
   await step('a pending purchase changes no stock', async () => {
-    const created = await call('/api/admin/purchases', 'POST', { items: [{ id: 'm02', qty: 5 }], supplierId: 's01' }, inventory);
+    const created = await call('/api/admin/purchases', 'POST', { items: [{ id: 'm02', qty: 5, batchNumber: 'B-02', expiryDate: '2027-12-31' }], supplierId: 's01' }, inventory);
     assert.equal(created.status, 201);
     assert.equal(created.data.purchase.received, false);
     purchaseId = created.data.purchase.id;
@@ -190,8 +193,10 @@ try {
     assert.equal(await balance(), 400);
     const page = await movementRows(`type=PURCHASE_RECEIVED&referenceType=purchase&referenceId=${purchaseId}`);
     assert.equal(page.total, 1);
-    assert.equal(page.movements[0].qtyBefore, 30);
-    assert.equal(page.movements[0].qtyAfter, 35);
+    /* The movement is on the new batch, which starts empty. */
+    assert.equal(page.movements[0].qtyBefore, 0);
+    assert.equal(page.movements[0].qtyAfter, 5);
+    assert.equal(page.movements[0].batchNumber, 'B-02');
     const stored = await db.query('select status, received_by, received_at is not null as stamped from pharmacy.purchases where id=$1', [purchaseId]);
     assert.equal(stored.rows[0].status, 'Received');
     assert.equal(stored.rows[0].stamped, true);
@@ -208,13 +213,15 @@ try {
   });
 
   await step('a purchase created as received still adds stock and records it', async () => {
-    const created = await call('/api/admin/purchases', 'POST', { items: [{ id: 'm02', qty: 2 }], supplierId: 's01', receive: true }, inventory);
+    const created = await call('/api/admin/purchases', 'POST', { items: [{ id: 'm02', qty: 2, batchNumber: 'B-02', expiryDate: '2027-12-31' }], supplierId: 's01', receive: true }, inventory);
     assert.equal(created.status, 201);
     assert.equal(await qty('m02'), 37);
     assert.equal(await balance(), 560);
     const page = await movementRows(`referenceType=purchase&referenceId=${created.data.purchase.id}`);
     assert.equal(page.total, 1);
     assert.equal(page.movements[0].type, 'PURCHASE_RECEIVED');
+    assert.equal(page.movements[0].qtyBefore, 5);
+    assert.equal(page.movements[0].qtyAfter, 7);
   });
 
   const register = async () => {
@@ -237,7 +244,9 @@ try {
     assert.equal(await qty('m01'), 126);
     const page = await movementRows(`type=ONLINE_ORDER_ACCEPTED&referenceType=order&referenceId=${orderId}`);
     assert.equal(page.total, 1);
-    assert.deepEqual([page.movements[0].qtyChange, page.movements[0].qtyBefore, page.movements[0].qtyAfter], [-2, 128, 126]);
+    assert.equal(page.movements[0].qtyChange, -2);
+    assert.equal(page.movements[0].qtyAfter, page.movements[0].qtyBefore - 2);
+    assert.equal(page.movements[0].batchId !== null, true);
     assert.equal(page.movements[0].staffName, 'QA pharmacist');
   });
 
@@ -249,7 +258,10 @@ try {
     const page = await movementRows(`referenceType=order&referenceId=${orderId}`);
     assert.equal(page.total, 2);
     const restored = page.movements.find((row) => row.type === 'ONLINE_ORDER_CANCELLED');
-    assert.deepEqual([restored.qtyChange, restored.qtyBefore, restored.qtyAfter], [2, 126, 128]);
+    const taken = page.movements.find((row) => row.type === 'ONLINE_ORDER_ACCEPTED');
+    assert.equal(restored.qtyChange, 2);
+    assert.equal(restored.qtyAfter, restored.qtyBefore + 2);
+    assert.equal(restored.batchId, taken.batchId);
     const again = await call(`/api/admin/orders?id=${orderId}`, 'PATCH', { status: 'cancelled' }, pharmacist);
     assert.equal(again.status, 200);
     assert.equal(again.data.stock, 'unchanged');
@@ -257,16 +269,18 @@ try {
     assert.equal((await movementRows(`referenceType=order&referenceId=${orderId}`)).total, 2);
   });
 
-  await step('an order accepted before movements existed still restores its lines', async () => {
-    /* The old code took stock out without recording it. A legacy order therefore has
-       a stock_moved flag and no movements; cancelling it restores from its lines. */
-    await db.query("insert into pharmacy.medicines (id,name,cat,buy,sell,qty,min) values ('m04','Demo legacy item','skin',10,20,10,2)");
+  await step('an order accepted before batches existed still restores its lines', async () => {
+    /* The old code took stock out without recording it. After the migration such a
+       medicine has one opening batch holding what is left, and the order has no
+       movements, so cancelling it restores from its order lines into that batch. */
+    await db.query("insert into pharmacy.medicines (id,name,cat,buy,sell,qty,min) values ('m04','Demo legacy item','skin',10,20,7,2)");
+    await db.query(`insert into pharmacy.medicine_batches (id,medicine_id,batch_number,expiry_date,initial_quantity,available_quantity,unit_cost,selling_price,status)
+      values ('obm04','m04','OPENING','2027-01-31',7,7,10,20,'Active')`);
     await db.query(`insert into pharmacy.stock_movements (medicine_id,movement_type,qty_change,qty_before,qty_after,reference_type,reference_id,reason)
-      values ('m04','OPENING_BALANCE',10,0,10,'migration','seed','Synthetic opening balance for local development')`);
+      values ('m04','OPENING_BALANCE',7,0,7,'migration','seed','Synthetic opening balance for local development')`);
     await db.query(`insert into pharmacy.orders (id,no,customer_name,total,payment,status,stock_moved)
       values ('legacy1','ORD-9001','Legacy',60,'cod','preparing',true)`);
     await db.query("insert into pharmacy.order_items (order_id,product_id,medicine_id,name,price,qty,line_total) values ('legacy1',null,'m04','Demo legacy item',20,3,60)");
-    await db.query("update pharmacy.medicines set qty = qty - 3 where id='m04'");
     assert.equal(await qty('m04'), 7);
     const cancelled = await call('/api/admin/orders?id=legacy1', 'PATCH', { status: 'cancelled' }, pharmacist);
     assert.equal(cancelled.status, 200);
@@ -276,6 +290,7 @@ try {
     assert.equal(page.total, 1);
     assert.equal(page.movements[0].type, 'ONLINE_ORDER_CANCELLED');
     assert.equal(page.movements[0].qtyChange, 3);
+    assert.equal(page.movements[0].batchId, 'obm04');
   });
 
   await step('a failed movement insert rolls the whole sale back', async () => {
@@ -339,14 +354,15 @@ try {
     assert.equal((await call('/api/admin/inventory/movements?type=NOPE', 'GET', undefined, pharmacist)).status, 400);
   });
 
-  await step('every medicine quantity equals the sum of its movements', async () => {
+  await step('every medicine quantity equals the sum of its movements and its batches', async () => {
     const drift = await db.query(`select m.id, m.qty, coalesce(sum(s.qty_change),0)::int as moved
         from pharmacy.medicines m left join pharmacy.stock_movements s on s.medicine_id = m.id
        group by m.id, m.qty having m.qty <> coalesce(sum(s.qty_change),0)::int order by m.id`);
-    /* m04 is the deliberate legacy case: the old code removed 3 units without a
-       movement, so its ledger is 3 higher than its quantity. Nothing else may drift. */
-    assert.deepEqual(drift.rows.filter((row) => row.id !== 'm04'), []);
-    assert.deepEqual(drift.rows.find((row) => row.id === 'm04'), { id: 'm04', qty: 10, moved: 13 });
+    assert.deepEqual(drift.rows, []);
+    const batchDrift = await db.query(`select m.id, m.qty, coalesce(sum(b.available_quantity),0)::int as batched
+        from pharmacy.medicines m left join pharmacy.medicine_batches b on b.medicine_id = m.id and b.status <> 'Withdrawn'
+       group by m.id, m.qty having m.qty <> coalesce(sum(b.available_quantity),0)::int order by m.id`);
+    assert.deepEqual(batchDrift.rows, []);
     const orphaned = await db.query(`select count(*)::int as n from pharmacy.stock_movements s
        where s.reference_type = 'invoice' and not exists (select 1 from pharmacy.invoices i where i.id = s.reference_id)`);
     assert.equal(orphaned.rows[0].n, 0);
