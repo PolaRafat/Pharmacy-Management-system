@@ -229,6 +229,7 @@ create table pharmacy.store_products (
   name_ar text not null,
   brand text,
   size text,
+  form text,
   cat text,
   price numeric(12,2) not null,
   tags text,

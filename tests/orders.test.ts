@@ -3,7 +3,7 @@ import test from 'node:test';
 import { parseCart, planTransition, priceCart, shortages, stockNeeds } from '../lib/orders.ts';
 import { hashPhone, maskPhone } from '../lib/phone.ts';
 
-const item = { id: 'p1', name_ar: 'Sample item', brand: null, size: null, cat: null, price: 78, tags: null, medicine_id: 'm1', stock: 20, inStock: true, rating: null, ratingCount: null, compareAt: null, createdAt: '2026-12-01T00:00:00Z' };
+const item = { id: 'p1', name_ar: 'Sample item', brand: null, size: null, form: null, cat: null, price: 78, tags: null, medicine_id: 'm1', stock: 20, inStock: true, rating: null, ratingCount: null, compareAt: null, createdAt: '2026-12-01T00:00:00Z' };
 test('minimum and free delivery are computed from the subtotal', () => {
   assert.equal(priceCart([{ id: item.id, qty: 1 }], [item]).belowMin, true);
   assert.equal(priceCart([{ id: item.id, qty: 2 }], [item]).total, 181);

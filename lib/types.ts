@@ -3,6 +3,7 @@ export interface Product {
   name_ar: string;
   brand: string | null;
   size: string | null;
+  form: string | null;
   cat: string | null;
   price: number;
   tags: string | null;
