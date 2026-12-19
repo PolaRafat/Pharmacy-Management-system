@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { Alert } from '@/components/admin/ui/Alert';
+import { IconSearch } from '@/components/admin/ui/icons';
 import type { OrderStatus } from '@/lib/orders';
 
 async function action(path: string, method: 'POST' | 'PATCH', data?: object) {
@@ -109,16 +111,27 @@ export function StockEditor({ record, prices }: { record?: StockRecord; prices: 
 
 export function PointOfSale({ inventory, tax }: { inventory: StockRecord[]; tax: number }) {
   const router = useRouter();
-  const [item, select] = useState('');
+  const [query, setQuery] = useState('');
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [payment, setPayment] = useState('Cash');
   const [discount, setDiscount] = useState(0);
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
+  const sellable = inventory.filter((record) => record.qty > 0 && record.sell > 0);
+  const visible = sellable.filter((record) => record.name.toLowerCase().includes(query.trim().toLowerCase()));
   const lines = inventory.filter((record) => quantities[record.id]);
   const subtotal = lines.reduce((sum, record) => sum + record.sell * (quantities[record.id] ?? 0), 0);
   const taxable = Math.round((subtotal - Math.round(subtotal * discount) / 100) * 100) / 100;
   const total = taxable + Math.round(taxable * tax) / 100;
+  const pieces = lines.reduce((sum, record) => sum + (quantities[record.id] ?? 0), 0);
+
+  function add(record: StockRecord): void {
+    setQuantities((current) => ({ ...current, [record.id]: Math.min(record.qty, (current[record.id] ?? 0) + 1) }));
+  }
+  function setQty(record: StockRecord, value: number): void {
+    setQuantities((current) => ({ ...current, [record.id]: Math.max(0, Math.min(record.qty, value)) }));
+  }
+
   async function save() {
     setBusy(true);
     setFeedback('');
@@ -130,29 +143,94 @@ export function PointOfSale({ inventory, tax }: { inventory: StockRecord[]; tax:
       const data: { invoice: { no: string; total: number } } = await response.json();
       setFeedback(`اتحفظت الفاتورة التجريبية ${data.invoice.no}${payment === 'Credit' ? ' كآجل (غير مدفوعة)' : ''}. الإجمالي: ${data.invoice.total.toFixed(2)} ج.م`);
       setQuantities({});
+      setDiscount(0);
       router.refresh();
     } catch { setFeedback('الاتصال مش متاح. جرّب تاني.'); }
     finally { setBusy(false); }
   }
-  return <section className="card space-y-4 p-4">
-    <p className="text-sm text-black/60">الفاتورة بتغيّر المخزون التجريبي. مفيش دفع حقيقي.</p>
-    <label className="block"><span className="label">الصنف</span><select value={item} onChange={(event) => select(event.target.value)} className="input">
-      <option value="">اختار صنف</option>{inventory.filter((record) => record.qty > 0 && record.sell > 0).map((record) => <option key={record.id} value={record.id}>{record.name} · {record.sell} ج.م</option>)}
-    </select></label>
-    <button className="btn-ghost" disabled={!item || busy} onClick={() => {
-      const record = inventory.find((row) => row.id === item);
-      if (record) setQuantities({ ...quantities, [item]: Math.min(record.qty, (quantities[item] ?? 0) + 1) });
-    }}>أضف للسلة</button>
-    {lines.length === 0 && <p className="text-sm text-black/60">السلة فاضية.</p>}
-    {lines.map((record) => <div className="flex items-center justify-between rounded-lg bg-brand-50 p-2 text-sm" key={record.id}>
-      <span>{record.name} × {quantities[record.id]}</span><button className="btn-ghost" disabled={busy} onClick={() => setQuantities({ ...quantities, [record.id]: Math.max(0, (quantities[record.id] ?? 0) - 1) })}>شيل وحدة</button>
-    </div>)}
-    <div className="grid gap-3 sm:grid-cols-2"><label><span className="label">الدفع</span>
-      <select className="input" value={payment} onChange={(event) => setPayment(event.target.value)}><option value="Cash">كاش</option><option value="Card">بطاقة</option><option value="Wallet">محفظة</option><option value="Credit">آجل</option></select>
-    </label><label><span className="label">الخصم (%)</span><input className="input" type="number" min={0} max={100} value={discount} onChange={(event) => setDiscount(Math.min(100, Math.max(0, Number(event.target.value))))} /></label></div>
-    <p className="text-sm font-bold">الإجمالي شامل الضريبة: {total.toFixed(2)} ج.م</p>
-    <button className="btn-primary" disabled={busy || !lines.length} onClick={() => void save()}>سجّل فاتورة تجريبية</button>
-    {feedback && <p className="text-sm" role="status">{feedback}</p>}
+
+  return <section className="grid items-start gap-4 xl:grid-cols-[1.5fr_1fr]">
+    <div className="card overflow-hidden">
+      <div className="surface-head flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="section-title">اختار الأصناف</h3>
+          <p className="mt-0.5 text-xs text-black/50">{sellable.length} صنف متاح للبيع · الكميات من الدفعات الصالحة فقط</p>
+        </div>
+        <label className="relative w-full sm:w-64">
+          <span className="sr-only">بحث عن صنف</span>
+          <input className="input ps-9" placeholder="ابحث بالاسم…" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <span className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-black/35"><IconSearch width={16} height={16} /></span>
+        </label>
+      </div>
+      <div className="grid max-h-[60vh] gap-2 overflow-y-auto p-3 sm:grid-cols-2">
+        {visible.map((record) => <button
+          key={record.id}
+          type="button"
+          onClick={() => add(record)}
+          className="rounded-control border border-line p-3 text-right transition-colors hover:border-brand-300 hover:bg-brand-50/60"
+        >
+          <span className="block text-sm font-semibold leading-tight">{record.name}</span>
+          <span className="mt-1 flex items-center justify-between text-xs text-black/55">
+            <span className="num">{record.sell.toLocaleString('en-EG')} ج.م</span>
+            <span className="num">متاح {record.qty}</span>
+          </span>
+        </button>)}
+        {!visible.length && <p className="col-span-full py-8 text-center text-sm text-black/50">مفيش صنف مطابق للبحث.</p>}
+      </div>
+    </div>
+
+    <div className="card xl:sticky xl:top-20">
+      <div className="surface-head flex items-center justify-between">
+        <h3 className="section-title">السلة</h3>
+        <span className="text-xs text-black/50">{pieces} قطعة</span>
+      </div>
+      <div className="max-h-[38vh] divide-y divide-line overflow-y-auto">
+        {lines.map((record) => <div key={record.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{record.name}</p>
+            <p className="num text-xs text-black/50">{record.sell.toLocaleString('en-EG')} ج.م × {quantities[record.id]}</p>
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" className="btn-secondary btn-sm" aria-label={`أنقص ${record.name}`} disabled={busy} onClick={() => setQty(record, (quantities[record.id] ?? 0) - 1)}>−</button>
+            <input
+              className="input w-14 px-1 py-1 text-center"
+              dir="ltr"
+              type="number"
+              min={0}
+              max={record.qty}
+              value={quantities[record.id] ?? 0}
+              onChange={(event) => setQty(record, Number(event.target.value))}
+              aria-label={`كمية ${record.name}`}
+            />
+            <button type="button" className="btn-secondary btn-sm" aria-label={`أضف ${record.name}`} disabled={busy || (quantities[record.id] ?? 0) >= record.qty} onClick={() => add(record)}>+</button>
+          </div>
+        </div>)}
+        {!lines.length && <p className="px-4 py-8 text-center text-sm text-black/50">السلة فاضية. دوس على صنف عشان تضيفه.</p>}
+      </div>
+      <div className="space-y-3 border-t border-line p-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label><span className="label">الدفع</span>
+            <select className="input" value={payment} onChange={(event) => setPayment(event.target.value)}>
+              <option value="Cash">كاش</option><option value="Card">بطاقة</option><option value="Wallet">محفظة</option><option value="Credit">آجل</option>
+            </select>
+          </label>
+          <label><span className="label">الخصم (%)</span>
+            <input className="input" type="number" min={0} max={100} dir="ltr" value={discount} onChange={(event) => setDiscount(Math.min(100, Math.max(0, Number(event.target.value))))} />
+          </label>
+        </div>
+        <dl className="space-y-1.5 text-sm">
+          <div className="flex justify-between"><dt className="text-black/55">المجموع</dt><dd className="num">{subtotal.toFixed(2)} ج.م</dd></div>
+          {discount > 0 && <div className="flex justify-between"><dt className="text-black/55">الخصم {discount}%</dt><dd className="num text-danger-700">− {(Math.round(subtotal * discount) / 100).toFixed(2)} ج.م</dd></div>}
+          <div className="flex justify-between"><dt className="text-black/55">الضريبة {tax}%</dt><dd className="num">{(Math.round(taxable * tax) / 100).toFixed(2)} ج.م</dd></div>
+          <div className="flex justify-between border-t border-line pt-2 text-base font-bold"><dt>الإجمالي</dt><dd className="num">{total.toFixed(2)} ج.م</dd></div>
+        </dl>
+        <button className="btn-primary w-full" disabled={busy || !lines.length} onClick={() => void save()}>
+          {busy ? 'جاري الحفظ…' : payment === 'Credit' ? 'سجّل فاتورة آجلة' : 'سجّل الفاتورة'}
+        </button>
+        <p className="text-center text-[11px] text-black/40">فاتورة تجريبية: بتغيّر المخزون، ومفيش دفع حقيقي.</p>
+        {feedback && <Alert tone={feedback.includes('اتحفظت') ? 'success' : 'danger'}>{feedback}</Alert>}
+      </div>
+    </div>
   </section>;
 }
 

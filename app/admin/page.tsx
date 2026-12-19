@@ -1,5 +1,15 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { Shell } from '@/components/admin/ui/Shell';
+import { PageHeader } from '@/components/admin/ui/PageHeader';
+import { Stat } from '@/components/admin/ui/Stat';
+import { Table } from '@/components/admin/ui/Table';
+import { Badge } from '@/components/admin/ui/Badge';
+import { Alert } from '@/components/admin/ui/Alert';
+import { Pager } from '@/components/admin/ui/Pager';
+import { money } from '@/lib/format';
+import { todayInCairo } from '@/lib/inventory-rules';
+import { IconAlert, IconBox, IconCalendar, IconCart, IconReceipt, IconWallet } from '@/components/admin/ui/icons';
 import { LoginForm, LogoutButton, OrderActions, PointOfSale, PurchaseForm, ReceivePurchase, SignInDetails, StockEditor, type StockRecord } from '@/components/admin/Actions';
 import { AdjustStock, InventoryPanel } from '@/components/admin/Inventory';
 import { CreateReturn, QuarantineDecision, REASON_LABELS, RefundActions, RefundForm } from '@/components/admin/Returns';
@@ -38,16 +48,7 @@ const dispositionStates: Record<string, string> = { resellable: 'رجع للمخ
 const states: Record<string, string> = { new: 'جديد', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة', Paid: 'مدفوعة', Unpaid: 'غير مدفوعة (آجل)', Refunded: 'مرتجعة', Pending: 'قيد الانتظار', 'Partially received': 'استلام جزئي', Received: 'اتستلم' };
 const receivable = new Set(['Pending', 'Partially received']);
 const demoCustomerName = (value: string) => /^(Customer|عميل)\s*[0-9٠-٩]{1,3}$/i.test(value) ? value : 'عميل تجريبي';
-const money = (amount: number) => `${amount.toLocaleString('en-EG')} ج.م`;
 const TODAY = "(now() at time zone 'Africa/Cairo')::date";
-
-function Table({ columns, rows }: { columns: string[]; rows: React.ReactNode[][] }) {
-  if (!rows.length) return <p className="card p-6 text-sm text-black/60">مفيش بيانات في القسم ده لسه.</p>;
-  return <div className="card overflow-x-auto"><table className="w-full text-right text-sm">
-    <thead className="border-b bg-brand-50"><tr>{columns.map((col) => <th scope="col" className="whitespace-nowrap px-4 py-3" key={col}>{col}</th>)}</tr></thead>
-    <tbody className="divide-y">{rows.map((row, idx) => <tr key={idx}>{row.map((cell, c) => <td key={c} className="px-4 py-3 align-top">{cell}</td>)}</tr>)}</tbody>
-  </table></div>;
-}
 
 const expiryLabel = (days: number | null): string => {
   if (days === null) return 'غير محدد';
@@ -69,24 +70,6 @@ const inventorySql = `select m.id, m.name, m.qty, m.min, m.buy::float, m.sell::f
     count(b.id) filter (where b.available_quantity > 0)::int as open_batches
   from pharmacy.medicines m left join pharmacy.medicine_batches b on b.medicine_id = m.id
  where m.active group by m.id order by m.name limit 300`;
-
-function Pager({ page, pages, params }: { page: number; pages: number; params: Record<string, string | undefined> }) {
-  const link = (target: number) => {
-    const search = new URLSearchParams();
-    for (const [key, value] of Object.entries({ ...params, page: String(target) })) {
-      if (value) search.set(key, value);
-    }
-    return `/admin?${search.toString()}`;
-  };
-  if (pages <= 1) return null;
-  return <div className="flex items-center justify-between text-sm">
-    <span className="text-black/60">صفحة {page} من {pages}</span>
-    <div className="flex gap-2">
-      {page > 1 ? <Link className="btn-ghost" href={link(page - 1)}>السابق</Link> : <span className="btn-ghost opacity-40">السابق</span>}
-      {page < pages ? <Link className="btn-ghost" href={link(page + 1)}>التالي</Link> : <span className="btn-ghost opacity-40">التالي</span>}
-    </div>
-  </div>;
-}
 
 async function AdminView({ view, staff, customerId, params }: {
   view: View;
@@ -810,23 +793,127 @@ async function AdminView({ view, staff, customerId, params }: {
     const rows = await query<{no:string; total:number; payment:string; status:string; day:string}>("select no, total::float, payment, status, (created_at at time zone 'Africa/Cairo')::date::text as day from pharmacy.invoices order by created_at desc limit 100");
     return <Table columns={['الفاتورة','التاريخ','الإجمالي','الدفع','الحالة']} rows={rows.map((row) => [row.no,row.day,money(row.total),states[row.payment] ?? row.payment,states[row.status] ?? row.status])} />;
   }
-  const [kpis, activity] = await Promise.all([
-    one<{new_orders:number; accepted:number; stock:number; low:number; sales:number; expiring:number; expired:number}>(`select
-      (select count(*)::int from pharmacy.orders where status = 'new') as new_orders,
-      (select count(*)::int from pharmacy.orders where status in ('preparing','out','delivered')) as accepted,
-      (select coalesce(sum(qty),0)::int from pharmacy.medicines where active) as stock,
-      (select count(*)::int from pharmacy.medicines where active and qty <= min) as low,
-      (select coalesce(sum(total),0)::float from pharmacy.invoices) as sales,
-      (select count(*)::int from pharmacy.medicine_batches where status = 'Active' and available_quantity > 0 and expiry_date >= ${TODAY} and expiry_date <= ${TODAY} + 30) as expiring,
-      (select count(*)::int from pharmacy.medicine_batches where status = 'Active' and available_quantity > 0 and expiry_date < ${TODAY}) as expired`),
-    query<{text_ar:string; day:string}>("select text_ar, (created_at at time zone 'Africa/Cairo')::date::text as day from pharmacy.activity where kind = 'order' order by created_at desc limit 8"),
+  const today = todayInCairo();
+  const weekStart = new Date(`${today}T00:00:00Z`);
+  weekStart.setUTCDate(weekStart.getUTCDate() - 6);
+  const trendRange = { from: weekStart.toISOString().slice(0, 10), to: today, label: '٧ أيام' };
+  const [daySales, dayProfit, stock, trend, recentSales, recentPurchases] = await Promise.all([
+    salesReport({ from: today, to: today, label: 'اليوم' }, 'day'),
+    profitReport({ from: today, to: today, label: 'اليوم' }, 'day'),
+    inventoryReport({ from: today, to: today, label: 'اليوم' }),
+    salesReport(trendRange, 'day'),
+    query<{ no: string; total: number; payment: string; status: string; at: string; customer: string | null }>(
+      `select i.no, i.total::float as total, i.payment, i.status, i.created_at::text as at, c.name as customer
+         from pharmacy.invoices i left join pharmacy.customers c on c.id = i.customer_id
+        order by i.created_at desc limit 6`),
+    query<{ no: string; supplier: string | null; status: string; total: number; at: string }>(
+      `select p.no, s.name as supplier, p.status, p.total::float as total, p.created_at::text as at
+         from pharmacy.purchases p left join pharmacy.suppliers s on s.id = p.supplier_id
+        order by p.created_at desc limit 5`),
   ]);
-  const stats = kpis ? [['طلبات جديدة', kpis.new_orders], ['طلبات مقبولة', kpis.accepted], ['وحدات المخزون', kpis.stock], ['أصناف محتاجة مخزون', kpis.low], ['دفعات قرب الانتهاء', kpis.expiring], ['دفعات منتهية', kpis.expired], ['إجمالي فواتير نقطة البيع', money(kpis.sales)]] as const : [];
-  return <div className="space-y-6"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    {stats.map(([label, value]) => <div className="card p-4" key={label}><p className="text-xs text-black/60">{label}</p><strong className="mt-2 block text-xl">{value}</strong></div>)}
-  </div><h2 className="font-bold">آخر تحديثات الطلبات</h2><Table columns={['التحديث','التاريخ']} rows={activity.map((row) => [row.text_ar,row.day])} /></div>;
-}
+  const peak = Math.max(1, ...trend.rows.map((row) => row.revenue));
+  const alerts: { tone: 'warning' | 'danger' | 'info'; text: string; href: string; cta: string }[] = [];
+  if (stock.expired.length) alerts.push({ tone: 'danger', text: `${stock.expired.length} دفعة منتهية الصلاحية فيها ${stock.expiredUnits} وحدة، مش للبيع.`, href: '/admin?view=expiry', cta: 'راجع الصلاحية' });
+  if (stock.lowStock.length) alerts.push({ tone: 'warning', text: `${stock.lowStock.length} صنف وصل للحد الأدنى أو أقل.`, href: '/admin?view=inventory', cta: 'راجع المخزون' });
+  if (stock.outOfStock.length) alerts.push({ tone: 'info', text: `${stock.outOfStock.length} صنف خلص من المخزون.`, href: '/admin?view=inventory', cta: 'اعرض الأصناف' });
+  const paymentLabel: Record<string, string> = { Cash: 'كاش', Card: 'بطاقة', Wallet: 'محفظة', Credit: 'آجل' };
+  return <div className="space-y-6">
+    <PageHeader
+      title="لوحة المتابعة"
+      description={`ملخص ${today} بتوقيت القاهرة. كل الأرقام من الحركات المسجّلة فعلًا.`}
+      actions={<>
+        <Link className="btn-secondary" href="/admin?view=reports">التقارير</Link>
+        <Link className="btn-primary" href="/admin?view=pos">فاتورة جديدة</Link>
+      </>}
+    />
 
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Stat label="مبيعات اليوم" value={money(daySales.totals.revenue)} hint={`${daySales.totals.count} فاتورة · ${money(daySales.totals.cash)} كاش`} tone="brand" icon={IconCart} />
+      <Stat label="ربح اليوم" value={money(dayProfit.totals.profit)} hint={`هامش ${dayProfit.totals.margin}% · تكلفة ${money(dayProfit.totals.cost)}`} tone={dayProfit.totals.profit < 0 ? 'danger' : 'brand'} icon={IconReceipt} />
+      <Stat label="قيمة المخزون" value={money(stock.valuation.sellable)} hint={`${stock.totalUnits} وحدة · ${stock.activeMedicines} صنف نشط`} icon={IconBox} />
+      <Stat label="قرب الانتهاء" value={stock.nearExpiry.length} hint={`${stock.expired.length} دفعة منتهية`} tone={stock.expired.length ? 'warning' : 'neutral'} icon={IconCalendar} />
+    </div>
+
+    {alerts.length > 0 && <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      {alerts.map((alert) => <div key={alert.text} className="card flex items-center justify-between gap-3 p-3">
+        <div className="flex items-start gap-2">
+          <span className={`mt-0.5 ${alert.tone === 'danger' ? 'text-danger-600' : alert.tone === 'warning' ? 'text-warning-700' : 'text-info-700'}`}><IconAlert width={16} height={16} /></span>
+          <p className="text-sm">{alert.text}</p>
+        </div>
+        <Link className="btn-ghost btn-sm shrink-0" href={alert.href}>{alert.cta}</Link>
+      </div>)}
+    </div>}
+
+    <section className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+      <div className="card">
+        <div className="surface-head flex items-center justify-between">
+          <h3 className="section-title">مبيعات آخر ٧ أيام</h3>
+          <Link className="btn-ghost btn-sm" href="/admin?view=reports&range=week">التفاصيل</Link>
+        </div>
+        <div className="p-4">
+          <div className="flex h-40 items-end justify-between gap-2">
+            {trend.rows.map((row) => <div key={row.bucket} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+              <span className="num text-[10px] text-black/45">{row.revenue ? Math.round(row.revenue) : ''}</span>
+              <div className="flex w-full flex-1 items-end">
+                <div className="w-full rounded-t bg-brand-500/85" style={{ height: `${Math.max(2, (row.revenue / peak) * 100)}%` }} title={`${row.bucket}: ${money(row.revenue)}`} />
+              </div>
+              <span className="truncate text-[10px] text-black/45">{row.bucket.slice(5)}</span>
+            </div>)}
+          </div>
+          <p className="mt-3 text-xs text-black/45">إجمالي الأسبوع {money(trend.totals.revenue)} من {trend.totals.count} فاتورة، وصافي بعد المرتجعات {money(trend.totals.net)}.</p>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="surface-head flex items-center justify-between">
+          <h3 className="section-title">أصناف محتاجة طلب</h3>
+          <Link className="btn-ghost btn-sm" href="/admin?view=inventory">المخزون</Link>
+        </div>
+        <ul className="divide-y divide-line">
+          {[...stock.lowStock, ...stock.outOfStock.map((item) => ({ id: item.id, name: item.name, qty: 0, min: 0 }))].slice(0, 6).map((item) => <li key={item.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-sm">
+            <span className="truncate">{item.name}</span>
+            {item.qty === 0 ? <Badge tone="danger">خلص</Badge> : <Badge tone="warning">{item.qty} / {item.min}</Badge>}
+          </li>)}
+          {!stock.lowStock.length && !stock.outOfStock.length && <li className="px-4 py-6 text-center text-sm text-black/50">كل الأصناف فوق الحد الأدنى.</li>}
+        </ul>
+      </div>
+    </section>
+
+    <section className="grid gap-4 xl:grid-cols-2">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="section-title">آخر الفواتير</h3>
+          <Link className="btn-ghost btn-sm" href="/admin?view=sales">كل المبيعات</Link>
+        </div>
+        <Table columns={['الفاتورة', 'العميل', 'الدفع', 'الإجمالي', 'الحالة', 'التاريخ']}
+          rows={recentSales.map((row) => [
+            <bdi dir="ltr" className="font-semibold">{row.no}</bdi>,
+            row.customer ?? 'عميل نقدي',
+            paymentLabel[row.payment] ?? row.payment,
+            <span className="num font-semibold">{money(row.total)}</span>,
+            row.status === 'Unpaid' ? <Badge tone="warning">آجل غير مدفوع</Badge> : row.status === 'Refunded' ? <Badge tone="info">مرتجعة</Badge> : <Badge tone="success">مدفوعة</Badge>,
+            row.at.slice(0, 10),
+          ])} />
+      </div>
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="section-title">آخر المشتريات</h3>
+          <Link className="btn-ghost btn-sm" href="/admin?view=purchases">كل المشتريات</Link>
+        </div>
+        <Table columns={['طلب الشراء', 'المورد', 'الإجمالي', 'الحالة', 'التاريخ']}
+          rows={recentPurchases.map((row) => [
+            <bdi dir="ltr" className="font-semibold">{row.no}</bdi>,
+            row.supplier ?? 'مش محدد',
+            <span className="num">{money(row.total)}</span>,
+            row.status === 'Received' ? <Badge tone="success">اتستلم</Badge>
+              : row.status === 'Partially received' ? <Badge tone="warning">استلام جزئي</Badge>
+              : <Badge tone="neutral">قيد الانتظار</Badge>,
+            row.at.slice(0, 10),
+          ])} />
+      </div>
+    </section>
+  </div>;
+}
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const raw = await searchParams;
   const params: Record<string, string | undefined> = {};
@@ -835,19 +922,24 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   }
   const view = (Object.keys(views).find((value) => value === params.view) ?? 'dashboard') as View;
   const staff = await currentStaff();
-  if (!staff) return <main className="mx-auto flex min-h-screen max-w-lg items-center px-4 py-8">
-    <div className="card w-full space-y-5 p-7"><div className="flex justify-between"><span className="rounded-full bg-brand-50 px-3 py-1 text-xs text-brand-900">بيانات تجريبية</span><Link className="text-sm underline" href="/">الرجوع للمتجر</Link></div>
-    <h1 className="text-2xl font-bold">دخول لوحة إدارة الصيدلية</h1><p className="text-sm text-black/60">استخدم حساب الموظف المصرّح به.</p><LoginForm /></div>
+  if (!staff) return <main className="grid min-h-screen place-items-center bg-page px-4 py-10">
+    <div className="w-full max-w-sm">
+      <div className="mb-6 flex items-center gap-3">
+        <span className="grid h-11 w-11 place-items-center rounded-card bg-brand-600 text-lg font-bold text-white">ص</span>
+        <div>
+          <p className="text-base font-bold leading-tight">صيدلية النموذج</p>
+          <p className="text-xs text-black/50">لوحة الإدارة</p>
+        </div>
+      </div>
+      <div className="card p-6">
+        <h1 className="text-lg font-bold">تسجيل الدخول</h1>
+        <p className="mt-1 text-sm text-black/55">استخدم حساب الموظف المصرّح به.</p>
+        <div className="mt-5"><LoginForm /></div>
+      </div>
+      <p className="mt-4 text-center text-xs text-black/40">بيانات تجريبية · <Link className="underline" href="/">الرجوع للمتجر</Link></p>
+    </div>
   </main>;
-  return <main className="mx-auto max-w-7xl px-4 py-8">
-    <header className="rounded-2xl bg-ink p-6 text-white"><div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-xs text-brand-200">بيانات تجريبية · {staff.role}</p><h1 className="mt-1 text-2xl font-bold">لوحة إدارة الصيدلية</h1></div>
-      <div className="flex items-center gap-3"><Link href="/" className="text-sm underline">المتجر</Link><LogoutButton /></div>
-    </div></header>
-    <nav className="my-5 flex flex-wrap gap-2" aria-label="أقسام الإدارة">
-      {(Object.keys(views) as View[]).map((key) => <Link href={`/admin?view=${key}`} aria-current={key === view ? 'page' : undefined} className={key === view ? 'btn-primary' : 'btn-ghost'} key={key}>{views[key]}</Link>)}
-    </nav>
-    <h2 className="mb-4 text-xl font-bold">{views[view]}</h2>
+  return <Shell staff={{ name: staff.name, email: staff.email, role: staff.role }} view={view}>
     <AdminView view={view} staff={staff} customerId={params.customer} params={params} />
-  </main>;
+  </Shell>;
 }
