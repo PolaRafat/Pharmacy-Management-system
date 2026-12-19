@@ -458,8 +458,10 @@ async function AdminView({ view, staff, customerId, params }: {
     const [rows, suppliers, items] = await Promise.all([
       query<{id:string; no:string; supplier:string | null; day:string; expected:string | null; status:string; total:number; received:number; remaining:number}>(
         `select p.id, p.no, s.name as supplier, p.created_at::text as day, p.expected::text, p.status, p.total::float,
-                coalesce(rec.value, 0)::float as received,
-                greatest(p.total - coalesce(rec.value, 0), 0)::float as remaining
+                /* Purchases received before delivery records existed carry their value on the
+                   purchase itself; counting only receipts would show them as nothing received. */
+                (case when p.status = 'Received' then coalesce(rec.value, p.total) else coalesce(rec.value, 0) end)::float as received,
+                greatest(p.total - (case when p.status = 'Received' then coalesce(rec.value, p.total) else coalesce(rec.value, 0) end), 0)::float as remaining
            from pharmacy.purchases p left join pharmacy.suppliers s on s.id=p.supplier_id
            left join (select r.purchase_id, sum(ri.line_total)::numeric as value from pharmacy.purchase_receipt_items ri
                         join pharmacy.purchase_receipts r on r.id = ri.receipt_id group by r.purchase_id) rec on rec.purchase_id = p.id
