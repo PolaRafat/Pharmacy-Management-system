@@ -56,6 +56,7 @@ export interface OrderRow {
 
 export interface OrderItemRow {
   order_id: string;
+  product_id?: string | null;
   medicine_id: string | null;
   name: string;
   price: number;

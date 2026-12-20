@@ -12,6 +12,7 @@ interface CartApi {
   setQty: (id: string, qty: number) => void;
   remove: (id: string) => void;
   clear: () => void;
+  addMany: (next: Record<string, number>) => void;
   ready: boolean;
 }
 
@@ -63,9 +64,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   const clear = useCallback(() => setItems({}), []);
+  const addMany = useCallback((next: Record<string, number>) => {
+    setItems((current) => {
+      const merged = { ...current };
+      for (const [id, qty] of Object.entries(next)) {
+        if (!Number.isFinite(qty) || qty <= 0) continue;
+        merged[id] = Math.min(99, (merged[id] ?? 0) + Math.floor(qty));
+      }
+      return merged;
+    });
+  }, []);
 
   const count = useMemo(() => Object.values(items).reduce((sum, qty) => sum + qty, 0), [items]);
-  const value = useMemo<CartApi>(() => ({ items, count, add, setQty, remove, clear, ready }), [items, count, add, setQty, remove, clear, ready]);
+  const value = useMemo<CartApi>(() => ({ items, count, add, setQty, remove, clear, addMany, ready }), [items, count, add, setQty, remove, clear, addMany, ready]);
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }
 

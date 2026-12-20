@@ -2,13 +2,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { HeroFinder } from '@/components/storefront/HeroFinder';
 import { ProductCard } from '@/components/storefront/ProductCard';
-import { Stars } from '@/components/storefront/Stars';
-import { catalogueRating, facetCounts, money, navCategories } from '@/lib/storefront';
+import { facetCounts, money, navCategories } from '@/lib/storefront';
 import type { Category, DeliveryRules, Product } from '@/lib/types';
 
 export function Hero({ products, categories, delivery, pharmacy }: { products: Product[]; categories: Category[]; delivery: DeliveryRules; pharmacy: { name: string } }) {
   const inStock = products.filter((product) => product.inStock);
-  const rating = catalogueRating(products);
   const tabs = navCategories(products, categories);
   const brands = facetCounts(products, 'brand').map((item) => item.value);
   const spotlight = [...inStock].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.ratingCount ?? 0) - (a.ratingCount ?? 0))[0] ?? products[0];
@@ -43,12 +41,7 @@ export function Hero({ products, categories, delivery, pharmacy }: { products: P
           </div>
 
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] text-white/75">
-            <span className="flex items-center gap-1.5">
-              <Stars rating={rating.average} count={null} size={13} />
-              <span><span className="num font-bold text-white">{rating.average.toFixed(1)}</span> من 5</span>
-            </span>
-            <span aria-hidden="true" className="hidden h-3.5 w-px bg-white/25 sm:block" />
-            <span>متوسط تقييم <span className="num font-bold text-white">{rating.rated}</span> صنف · بيانات تجريبية</span>
+            <span><span className="num font-bold text-white">{products.length}</span> صنف في الكتالوج</span>
             <span aria-hidden="true" className="hidden h-3.5 w-px bg-white/25 sm:block" />
             <span><span className="num font-bold text-white">{inStock.length}</span> صنف متاح للطلب</span>
           </div>

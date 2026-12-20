@@ -125,9 +125,10 @@ async function AdminView({ view, staff, customerId, params }: {
   }
   if (view === 'orders') {
     const orders = await listOrders();
-    return <Table columns={['الطلب','العميل','العنوان','الدفع','الإجمالي','الحالة', ...(writable ? ['الإجراء'] : [])]} rows={orders.map((o) => [
+    return <Table columns={['الطلب','العميل','العنوان','موعد التسليم','الدفع','الإجمالي','الحالة', ...(writable ? ['الإجراء'] : [])]} rows={orders.map((o) => [
       <bdi dir="ltr">{o.no}</bdi>, <div>{o.customer_name ?? 'عميل تجريبي'}<div><bdi dir="ltr">{maskPhone(o.phone ?? '')}</bdi></div></div>,
-      DEMO_ADDRESS, states[o.payment] ?? o.payment, money(o.total), <span className="whitespace-nowrap rounded-full bg-brand-50 px-2 py-1 text-xs">{states[o.status]}</span>,
+      DEMO_ADDRESS, o.delivery_slot ? <bdi dir="ltr" className="num whitespace-nowrap text-xs">{o.delivery_slot}</bdi> : <span className="text-xs text-black/35">تلقائي</span>,
+      states[o.payment] ?? o.payment, money(o.total), <span className="whitespace-nowrap rounded-full bg-brand-50 px-2 py-1 text-xs">{states[o.status]}</span>,
       ...(writable ? [<OrderActions id={o.id} status={o.status} />] : []),
     ])} />;
   }

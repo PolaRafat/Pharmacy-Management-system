@@ -111,7 +111,8 @@ export function AccountView() {
         ) : (
           <ul className="divide-y divide-line">
             {orders.map((order) => (
-              <li key={order.no} className="flex items-center justify-between gap-3 px-4 py-3">
+              <li key={order.no}>
+                <Link href={`/account/orders/${order.no}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-brand-50/40" data-testid="order-link">
                 <div>
                   <p className="num text-sm font-semibold">{order.no}</p>
                   <p className="text-[11px] text-black/45">{new Date(order.created_at).toLocaleDateString('ar-EG')} · {order.lines} صنف</p>
@@ -120,6 +121,7 @@ export function AccountView() {
                   <p className="num text-sm font-bold">{money(order.total)}</p>
                   <p className="text-[11px] font-semibold text-brand-700">{STATUS_AR[order.status] ?? order.status}</p>
                 </div>
+                </Link>
               </li>
             ))}
           </ul>

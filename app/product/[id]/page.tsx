@@ -7,7 +7,7 @@ import { ProductCard } from '@/components/storefront/ProductCard';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
 import { categoryLabel, money, navCategories } from '@/lib/storefront';
-import { Price, Stars } from '@/components/storefront/Stars';
+import { Price } from '@/components/storefront/Stars';
 import { getPharmacySettings, listCategories, listProducts } from '@/lib/queries';
 import { DELIVERY } from '@/lib/orders';
 
@@ -60,7 +60,6 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             <div className="mt-4 flex items-center gap-3">
               <Price price={product.price} compareAt={product.compareAt} size="lg" />
             </div>
-            <div className="mt-2"><Stars rating={product.rating} count={product.ratingCount} size={14} showNumber /></div>
             <p className="mt-1 text-xs text-black/45">السعر شامل الضريبة زي ما هو في الفرع. الدفع عند الاستلام.</p>
 
             <div className="mt-5">

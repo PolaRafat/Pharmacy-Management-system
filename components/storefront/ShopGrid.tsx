@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { ProductCard } from '@/components/storefront/ProductCard';
-import { Price, Stars } from '@/components/storefront/Stars';
+import { Price } from '@/components/storefront/Stars';
 import { ShopFilters, type FilterState } from '@/components/storefront/ShopFilters';
 import { categoryLabel, facetCounts, money, navCategories, priceBounds } from '@/lib/storefront';
 import { useCart } from '@/components/storefront/cart-store';
@@ -179,7 +179,6 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
                 <div className="flex min-w-0 flex-1 flex-col">
                   <Link href={`/product/${product.id}`} className="text-sm font-bold hover:text-leaf-700">{product.name_ar}</Link>
                   <p className="mt-0.5 text-[11px] text-black/50">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}{product.form ? ` · ${product.form}` : ''}</p>
-                  <div className="mt-1"><Stars rating={product.rating} count={product.ratingCount} /></div>
                   <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-black/45">{product.tags ?? ''}</p>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-2">
                     <div className="min-w-0 flex-1">

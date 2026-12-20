@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCart } from '@/components/storefront/cart-store';
-import { Price, Stars } from '@/components/storefront/Stars';
+import { Price } from '@/components/storefront/Stars';
 
 import type { Product } from '@/lib/types';
 export { money } from '@/lib/storefront';
@@ -20,8 +20,7 @@ export function ProductCard({ product, compact = false }: { product: Product; co
         ) : null}
       </Link>
       <div className="flex flex-1 flex-col px-3 pb-3 pt-2.5">
-        <Stars rating={product.rating} count={product.ratingCount} />
-        <Link href={`/product/${product.id}`} className="mt-1.5 text-[13px] font-bold leading-snug hover:text-leaf-700">{product.name_ar}</Link>
+        <Link href={`/product/${product.id}`} className="text-[13px] font-bold leading-snug hover:text-leaf-700">{product.name_ar}</Link>
         {!compact ? <p className="mt-0.5 text-[11px] text-black/45">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}</p> : null}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
           <div className="min-w-0 flex-1">

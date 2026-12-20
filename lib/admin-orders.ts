@@ -17,12 +17,15 @@ export interface QueueOrder {
   payment: string;
   stock_moved: boolean;
   created_at: string;
+  delivery_slot: string | null;
   lines: number;
 }
 
 export async function listOrders(status: string = 'all'): Promise<QueueOrder[]> {
   const rows = await query<QueueOrder>(`select o.id, o.no, o.customer_name, o.phone, o.total::float as total, o.status,
-      o.payment, o.stock_moved, o.created_at::text, count(i.id)::int as lines
+      o.payment, o.stock_moved, o.created_at::text,
+      to_char(o.delivery_slot at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as delivery_slot,
+      count(i.id)::int as lines
     from pharmacy.orders o left join pharmacy.order_items i on i.order_id = o.id
     where ($1 = 'all' or o.status = $1 or ($1 = 'open' and o.status in ('new','preparing','out')))
     group by o.id order by o.created_at desc limit 100`, [status]);
