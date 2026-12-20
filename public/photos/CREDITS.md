@@ -42,7 +42,7 @@ taken from a public retailer or brand listing in December 2026. Sources used, by
 - p26 كاتافلام ٥٠ مجم (نوفارتس, ٢٠ قرص): almujtamapharmacy.com
 - p27 بروفين ٦٠٠ مجم (أبوت, ٣٠ قرص): lotusonline.com
 - p28 زيرتك ١٠ مجم (UCB, ١٠ أقراص): nahdionline.com
-- p29 فولتارين إيمولجيل ١٪ (جي إس كي, ١٠٠ جم): nahdionline.com
+- p29 فولتارين إيمولجيل ١٪ (جي إس كي, ١٠٠ جم): lotusonline.com
 - p30 بوسكوبان ١٠ مجم (بوهرنجر إنجلهايم, ٢٠ قرص): myaster.com
 - p31 فلاجيل ٥٠٠ مجم (سانوفي, ٢٠ قرص): lotusonline.com
 - p32 إيفاكلار ديو+ (لاروش بوزيه, ٤٠ مل): gomla.sa
