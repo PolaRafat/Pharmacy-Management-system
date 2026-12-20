@@ -8,7 +8,7 @@ import { DEMO_NOTE, SAFE_REPLY, type AssistantReply, type Turn } from '@/lib/ass
 
 const MAX_MESSAGE = 300;
 const SESSION_LIMIT = 20;
-const IP_LIMIT = 40;
+const IP_LIMIT = 60;
 const WINDOW = '10 minutes';
 
 interface ChatBody extends Record<string, unknown> {
