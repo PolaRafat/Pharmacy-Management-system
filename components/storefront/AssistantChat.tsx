@@ -89,7 +89,7 @@ export function AssistantChat() {
         onClick={() => setOpen((value) => !value)}
         data-testid="assistant-open"
         aria-label={open ? 'اقفل المساعد' : 'اسأل مساعد المتجر'}
-        className="fixed bottom-4 start-4 z-40 flex items-center gap-2 rounded-full bg-forest-700 px-4 py-3 text-white shadow-pop transition hover:bg-forest-800 sm:bottom-5 sm:start-5"
+        className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full bg-forest-700 px-4 py-3 text-white shadow-pop transition hover:bg-forest-800 sm:bottom-5 sm:left-5"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.9-.9L3 21l1.9-4.6A8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z" />
@@ -100,7 +100,7 @@ export function AssistantChat() {
       {open ? (
         <section
           data-testid="assistant-panel"
-          className="fixed inset-x-2 bottom-2 z-50 flex h-[78vh] flex-col overflow-hidden rounded-card border border-line bg-white shadow-pop sm:inset-x-auto sm:bottom-20 sm:start-5 sm:h-[560px] sm:w-[380px]"
+          className="fixed inset-x-2 bottom-2 z-50 flex h-[78vh] flex-col overflow-hidden rounded-card border border-line bg-white shadow-pop sm:inset-x-auto sm:bottom-20 sm:left-5 sm:h-[560px] sm:w-[380px]"
           aria-label="مساعد المتجر"
         >
           <header className="flex items-start justify-between gap-2 border-b border-line bg-forest-700 px-4 py-3 text-white">
