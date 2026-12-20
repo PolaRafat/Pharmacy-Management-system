@@ -14,6 +14,11 @@ export function normalizeArabic(input: string): string {
     .toLowerCase();
 }
 
+/** The site prints prices in Latin digits, so the reply does too. */
+export function latinDigits(input: string): string {
+  return input.replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+}
+
 export function tokenize(input: string): string[] {
   return normalizeArabic(input)
     .split(/[^\p{L}\p{N}]+/u)
@@ -120,5 +125,5 @@ export function enforce(reply: AssistantReply, products: ProductFact[], classifi
       handoff: classification.emergency ? 'pharmacist' : 'whatsapp',
     };
   }
-  return { text: reply.text, productIds: safeIds, handoff: reply.handoff };
+  return { text: latinDigits(reply.text), productIds: safeIds, handoff: reply.handoff };
 }

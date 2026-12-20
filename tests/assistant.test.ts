@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classify, enforce, normalizeArabic, tokenize } from '../lib/assistant/guardrails.ts';
+import { classify, enforce, latinDigits, normalizeArabic, tokenize } from '../lib/assistant/guardrails.ts';
 import { mockProvider } from '../lib/assistant/mock.ts';
 import { SAFE_REPLY, type ProductFact } from '../lib/assistant/types.ts';
 
@@ -60,6 +60,12 @@ test('a clean catalogue answer passes through untouched', () => {
   assert.equal(safe.text, reply.text);
   assert.deepEqual(safe.productIds, ['p1']);
   assert.equal(safe.handoff, 'none');
+});
+
+test('arabic-indic digits in a reply become latin digits, like the site prices', () => {
+  assert.equal(latinDigits('سعره ٧٨٠ ج.م'), 'سعره 780 ج.م');
+  const reply = { text: 'سعره ٧٨ ج.م', productIds: ['p1'], handoff: 'none' as const };
+  assert.equal(enforce(reply, [otc], classify('كام سعر بنادول؟', [otc])).text, 'سعره 78 ج.م');
 });
 
 test('the mock provider answers a price question from the retrieved rows', async () => {
