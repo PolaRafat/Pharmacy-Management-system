@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { money } from '@/components/storefront/ProductCard';
 import { useCart } from '@/components/storefront/cart-store';
+import { WhatsAppOrderButton } from '@/components/storefront/WhatsAppOrderButton';
 import { priceCart } from '@/lib/orders';
+import { buildOrderMessage } from '@/lib/whatsapp';
 import type { DeliveryRules, Product } from '@/lib/types';
 
 interface Customer { id: string; name: string | null; phone: string | null }
@@ -25,6 +27,15 @@ export function CheckoutFlow({ products, rules }: { products: Product[]; rules: 
 
   const lines = useMemo(() => Object.entries(items).map(([id, qty]) => ({ id, qty })), [items]);
   const totals = useMemo(() => priceCart(lines, products, rules), [lines, products, rules]);
+  const waText = useMemo(() => buildOrderMessage({
+    lines: totals.lines.map((line) => ({ name: line.product.name_ar, size: line.product.size, qty: line.qty, unitPrice: line.product.price, lineTotal: line.lineTotal })),
+    subtotal: totals.subtotal,
+    fee: totals.fee,
+    total: totals.total,
+    customer: customer ? { name: customer.name, phone: customer.phone, area, city: 'أسيوط' } : null,
+    payment: payment === 'wallet' ? 'محفظة إلكترونية (للعرض)' : 'كاش عند الاستلام',
+    minOrder: rules.minOrder,
+  }), [totals, customer, area, payment, rules.minOrder]);
 
   const loadMe = useCallback(async () => {
     try {
@@ -171,6 +182,10 @@ export function CheckoutFlow({ products, rules }: { products: Product[]; rules: 
               {busy ? 'بيبعت…' : 'أكّد الطلب'}
             </button>
             <p className="mt-2 text-center text-[11px] text-black/45">طريقة الدفع للعرض فقط. مفيش دفع حقيقي.</p>
+            <div className="mt-3 border-t border-line pt-3">
+              <WhatsAppOrderButton text={waText} disabled={totals.belowMin} />
+              <p className="mt-1 text-center text-[11px] text-black/40">بيتفتح واتساب والرسالة جاهزة، وانت اللي بتضغط إرسال.</p>
+            </div>
           </div>
         )}
       </div>

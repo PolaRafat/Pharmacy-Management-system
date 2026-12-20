@@ -2,16 +2,37 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { money } from '@/components/storefront/ProductCard';
 import { useCart } from '@/components/storefront/cart-store';
+import { WhatsAppOrderButton } from '@/components/storefront/WhatsAppOrderButton';
 import { priceCart } from '@/lib/orders';
+import { buildOrderMessage } from '@/lib/whatsapp';
 import type { DeliveryRules, Product } from '@/lib/types';
 
 export function CartView({ products, rules }: { products: Product[]; rules: DeliveryRules }) {
   const { items, setQty, remove, count, ready } = useCart();
+  const [me, setMe] = useState<{ name: string | null; phone: string | null } | null>(null);
+  const [waOpen, setWaOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/auth/me', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { customer: { name: string | null; phone: string | null } | null } | null) => { if (alive) setMe(d?.customer ?? null); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
   const lines = useMemo(() => Object.entries(items).map(([id, qty]) => ({ id, qty })), [items]);
   const totals = useMemo(() => priceCart(lines, products, rules), [lines, products, rules]);
+  const waText = useMemo(() => buildOrderMessage({
+    lines: totals.lines.map((line) => ({ name: line.product.name_ar, size: line.product.size, qty: line.qty, unitPrice: line.product.price, lineTotal: line.lineTotal })),
+    subtotal: totals.subtotal,
+    fee: totals.fee,
+    total: totals.total,
+    customer: me,
+    payment: 'كاش عند الاستلام',
+    minOrder: rules.minOrder,
+  }), [totals, me, rules.minOrder]);
 
   if (!ready) return <p className="text-sm text-black/50">بيحمّل السلة…</p>;
 
@@ -74,6 +95,21 @@ export function CartView({ products, rules }: { products: Product[]; rules: Deli
         >
           كمّل الطلب
         </Link>
+        <button
+          type="button"
+          onClick={() => setWaOpen((open) => !open)}
+          data-testid="wa-preview-toggle"
+          className="mt-3 w-full text-center text-xs font-semibold text-brand-800 hover:underline"
+        >
+          {waOpen ? 'اقفل الرسالة' : 'أو شوف الرسالة اللي بتتبعت على واتساب'}
+        </button>
+        {waOpen ? (
+          <div className="mt-2 rounded-control border border-line bg-black/[0.02] p-3">
+            <p className="text-[11px] leading-relaxed text-black/50">دي الرسالة بالظبط اللي هتتبعت. راجعها قبل ما تفتح واتساب.</p>
+            <pre data-testid="wa-message" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-black/75">{waText}</pre>
+            <WhatsAppOrderButton text={waText} disabled={totals.belowMin} />
+          </div>
+        ) : null}
         <Link href="/shop" className="mt-2 block text-center text-xs font-semibold text-brand-800 hover:underline">كمّل تسوق</Link>
         <p className="mt-3 text-center text-[11px] text-black/40">طلب تجريبي: مفيش دفع حقيقي.</p>
       </aside>
