@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AddToCart } from '@/components/storefront/AddToCart';
+import { WhatsAppOrderButton } from '@/components/storefront/WhatsAppOrderButton';
 import { ProductCard } from '@/components/storefront/ProductCard';
 import { StoreFooter } from '@/components/storefront/StoreFooter';
 import { StoreHeader } from '@/components/storefront/StoreHeader';
@@ -10,6 +11,7 @@ import { categoryLabel, money, navCategories } from '@/lib/storefront';
 import { Price } from '@/components/storefront/Stars';
 import { getPharmacySettings, listCategories, listProducts } from '@/lib/queries';
 import { DELIVERY } from '@/lib/orders';
+import { buildProductMessage } from '@/lib/whatsapp';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +66,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
             <div className="mt-5">
               <AddToCart id={product.id} inStock={product.inStock} />
+              <WhatsAppOrderButton text={buildProductMessage({ name: product.name_ar, size: product.size, price: product.price })} />
             </div>
 
             {product.tags ? (

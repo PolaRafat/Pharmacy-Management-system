@@ -70,6 +70,23 @@ export function buildOrderMessage(order: WhatsAppOrder): string {
   return parts.join('\n');
 }
 
+/** A plain enquiry, for a customer who has not built a cart yet. */
+export function buildEnquiryMessage(): string {
+  const parts = ['السلام عليكم، عايز أستفسر عن طلب من موقع صيدلية النموذج'];
+  if (WHATSAPP_IS_DEMO) parts.push('(نموذج تجريبي)');
+  return parts.join('\n');
+}
+
+/** One product, so the pharmacy knows exactly what the customer is asking about. */
+export function buildProductMessage(product: { name: string; size?: string | null; price: number }): string {
+  const size = product.size ? ` (${product.size})` : '';
+  const parts = ['السلام عليكم، عايز أطلب من موقع صيدلية النموذج'];
+  if (WHATSAPP_IS_DEMO) parts.push('(نموذج تجريبي)');
+  parts.push('');
+  parts.push(`1 × ${product.name}${size} = ${money(product.price)}`);
+  return parts.join('\n');
+}
+
 /** wa.me link with the message already typed in, so the customer only presses send. */
 export function whatsappUrl(text: string, number: string = WHATSAPP_NUMBER): string {
   const digits = number.replace(/\D/g, '');

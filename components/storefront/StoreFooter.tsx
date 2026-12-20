@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 export function StoreFooter({ pharmacy }: { pharmacy: { name: string; branch: string; phone: string; email: string; address: string; license: string } }) {
   return (
-    <footer id="contact" className="border-t border-line bg-page">
+    <footer id="contact" className="border-t border-line bg-page pb-20 sm:pb-6">
       <div className="sf-container grid gap-8 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <div className="flex items-center gap-2.5">

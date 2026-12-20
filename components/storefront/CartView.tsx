@@ -7,7 +7,7 @@ import { money } from '@/components/storefront/ProductCard';
 import { useCart } from '@/components/storefront/cart-store';
 import { WhatsAppOrderButton } from '@/components/storefront/WhatsAppOrderButton';
 import { priceCart } from '@/lib/orders';
-import { buildOrderMessage } from '@/lib/whatsapp';
+import { buildEnquiryMessage, buildOrderMessage } from '@/lib/whatsapp';
 import type { DeliveryRules, Product } from '@/lib/types';
 
 export function CartView({ products, rules }: { products: Product[]; rules: DeliveryRules }) {
@@ -42,6 +42,10 @@ export function CartView({ products, rules }: { products: Product[]; rules: Deli
         <p className="text-sm font-semibold text-black/70">السلة فاضية</p>
         <p className="mt-1 text-xs text-black/50">اختار دوا من الكتالوج وابدأ الطلب.</p>
         <Link href="/shop" className="btn-primary mt-4 inline-flex">اتسوق دلوقتي</Link>
+        <div className="mx-auto mt-4 max-w-xs">
+          <WhatsAppOrderButton text={buildEnquiryMessage()} />
+          <p className="mt-1 text-center text-[11px] text-black/40">عايز تسأل قبل ما تطلب؟ ابعتلنا على واتساب.</p>
+        </div>
       </div>
     );
   }

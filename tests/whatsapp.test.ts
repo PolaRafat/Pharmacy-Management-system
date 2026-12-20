@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildOrderMessage, whatsappUrl, WHATSAPP_NUMBER } from '../lib/whatsapp.ts';
+import { buildEnquiryMessage, buildOrderMessage, buildProductMessage, whatsappUrl, WHATSAPP_NUMBER } from '../lib/whatsapp.ts';
 
 const order = {
   lines: [
@@ -43,4 +43,16 @@ test('the link points at the pharmacy number with the message encoded', () => {
   assert.ok(url.startsWith(`https://wa.me/${WHATSAPP_NUMBER}?text=`));
   assert.equal(decodeURIComponent(url.split('text=')[1] ?? ''), 'طلب جديد');
   assert.doesNotMatch(WHATSAPP_NUMBER, /[^\d]/);
+});
+
+test('the enquiry message works with an empty cart and stays short', () => {
+  const text = buildEnquiryMessage();
+  assert.match(text, /السلام عليكم/);
+  assert.match(text, /نموذج تجريبي/);
+  assert.doesNotMatch(text, /المجموع/);
+});
+
+test('a product message names the product, its size and its price', () => {
+  const text = buildProductMessage({ name: 'زيرتك ١٠ مجم', size: '١٠ أقراص', price: 55 });
+  assert.match(text, /1 × زيرتك ١٠ مجم \(١٠ أقراص\) = 55 ج\.م/);
 });
