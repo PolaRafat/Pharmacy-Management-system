@@ -29,6 +29,12 @@ test('naming a prescription-only item counts as prescription', () => {
   assert.equal(result.handoffOnly, true);
 });
 
+test('hair loss and skin complaints go to the pharmacist too', () => {
+  assert.equal(classify('عندي تساقط في الشعر', [otc]).handoffOnly, true);
+  assert.equal(classify('عايز حاجة للتساقط', [otc]).handoffOnly, true);
+  assert.equal(classify('عندكم شامبو للشعر؟', [otc]).handoffOnly, false);
+});
+
 test('a plain price question is not a handoff', () => {
   const result = classify('كام سعر بنادول؟', [otc]);
   assert.equal(result.handoffOnly, false);
