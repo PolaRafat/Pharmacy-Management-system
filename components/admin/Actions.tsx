@@ -13,27 +13,46 @@ async function action(path: string, method: 'POST' | 'PATCH', data?: object) {
   return { ok: response.ok, status: response.status };
 }
 
+/** The published read-only reviewer account: it can open every screen and change nothing. */
+export const REVIEWER_EMAIL = 'reviewer@pharmacy.example';
+export const REVIEWER_PASSWORD = 'Review-Only-2026';
+
 export function LoginForm() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
     setBusy(true);
     setError('');
     try {
-      const result = await action('/api/admin/login', 'POST', { email: data.get('email'), password: data.get('password') });
+      const result = await action('/api/admin/login', 'POST', { email, password });
       if (result.ok) router.refresh();
       else setError(result.status === 429 ? 'محاولات كتير. جرّب تاني بعد شوية.' : result.status === 401 ? 'الإيميل أو كلمة السر مش صحيحة.' : 'مش قادر أسجّل الدخول دلوقتي.');
     } catch { setError('الاتصال مش متاح. جرّب تاني.'); }
     finally { setBusy(false); }
   }
+  async function signInAsReviewer(): Promise<void> {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await action('/api/admin/login', 'POST', { email: REVIEWER_EMAIL, password: REVIEWER_PASSWORD });
+      if (result.ok) router.refresh();
+      else setError('حساب المراجع مش متاح دلوقتي.');
+    } catch { setError('الاتصال مش متاح. جرّب تاني.'); }
+    finally { setBusy(false); }
+  }
   return <form className="space-y-4" onSubmit={submit}>
-    <label className="block"><span className="label">الإيميل</span><input className="input" dir="ltr" type="email" name="email" autoComplete="username" required /></label>
-    <label className="block"><span className="label">كلمة السر</span><input className="input" dir="ltr" type="password" name="password" autoComplete="current-password" required /></label>
+    <label className="block"><span className="label">الإيميل</span><input className="input" dir="ltr" type="email" name="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+    <label className="block"><span className="label">كلمة السر</span><input className="input" dir="ltr" type="password" name="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     <button className="btn-primary w-full" disabled={busy}>{busy ? 'جاري الدخول…' : 'دخول'}</button>
+    <div className="rounded-control border border-dashed border-line bg-black/[0.02] p-3 text-center">
+      <button type="button" className="btn-secondary w-full" disabled={busy} onClick={() => void signInAsReviewer()} data-testid="reviewer-login">دخول كمراجع (قراءة فقط)</button>
+      <p className="mt-2 text-[11px] leading-relaxed text-black/50">حساب منشور للمعاينة: <bdi dir="ltr">{REVIEWER_EMAIL}</bdi> / <bdi dir="ltr">{REVIEWER_PASSWORD}</bdi>. يشوف كل الشاشات ومش بيقدر يغيّر أي بيانات.</p>
+    </div>
   </form>;
 }
 

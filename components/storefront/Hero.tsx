@@ -28,7 +28,6 @@ export function Hero({ products, categories, delivery, pharmacy }: { products: P
 
           <p className="mt-4 max-w-lg text-[13.5px] leading-relaxed text-white/75 sm:text-[14.5px]">
             اطلب من كتالوج الصيدلية أونلاين بنفس أسعار الفرع، واختار الدفع عند الاستلام.
-            النموذج تجريبي: مفيش توصيل ولا دفع حقيقي.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">

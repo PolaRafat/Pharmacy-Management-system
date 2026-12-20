@@ -12,7 +12,7 @@ interface Staff {
   role: string;
 }
 
-const ROLE_LABEL: Record<string, string> = { Owner: 'صاحب الحساب', Pharmacist: 'صيدلي', Cashier: 'كاشير', Inventory: 'مخازن' };
+const ROLE_LABEL: Record<string, string> = { Owner: 'صاحب الحساب', Pharmacist: 'صيدلي', Cashier: 'كاشير', Inventory: 'مخازن', Viewer: 'مراجع (قراءة فقط)' };
 
 /** The admin frame: grouped sidebar, compact header, and the page content beside them. */
 export function Shell({ staff, view, children }: { staff: Staff; view: string; children: React.ReactNode }) {

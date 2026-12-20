@@ -1,4 +1,4 @@
-export type Role = 'Owner' | 'Pharmacist' | 'Cashier' | 'Inventory';
+export type Role = 'Owner' | 'Pharmacist' | 'Cashier' | 'Inventory' | 'Viewer';
 
 export type Action =
   | 'medicine.create'
@@ -33,6 +33,7 @@ export interface StaffUser {
 export function can(user: Pick<StaffUser, 'role'> | null, action: Action): boolean {
   if (!user) return false;
   if (user.role === 'Owner') return true;
+  /* The published reviewer account sees every screen and changes nothing. */
   switch (action) {
     case 'medicine.create':
     case 'medicine.update':
@@ -52,7 +53,7 @@ export function can(user: Pick<StaffUser, 'role'> | null, action: Action): boole
     case 'purchase.receive':
       return user.role === 'Pharmacist' || user.role === 'Inventory';
     case 'report.view':
-      return user.role === 'Pharmacist';
+      return user.role === 'Pharmacist' || user.role === 'Viewer';
     case 'return.view':
     case 'refund.view':
     case 'supplier.view':

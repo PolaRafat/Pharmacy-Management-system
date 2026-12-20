@@ -30,7 +30,6 @@ export function StoreFooter({ pharmacy }: { pharmacy: { name: string; branch: st
           <ul className="mt-3 space-y-2 text-xs text-black/55">
             {pharmacy.phone ? <li>تليفون: <span dir="ltr" className="num">{pharmacy.phone}</span></li> : null}
             {pharmacy.email ? <li>إيميل: <span dir="ltr">{pharmacy.email}</span></li> : null}
-            <li>ساعات العمل غير محددة في إعدادات النموذج.</li>
           </ul>
         </div>
         <div>
