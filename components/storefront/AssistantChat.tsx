@@ -84,6 +84,7 @@ export function AssistantChat() {
 
   return (
     <>
+      {open ? null : (
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -96,6 +97,7 @@ export function AssistantChat() {
         </svg>
         <span className="hidden text-[13px] font-bold sm:block">اسأل المساعد</span>
       </button>
+      )}
 
       {open ? (
         <section
