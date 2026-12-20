@@ -45,7 +45,7 @@ export function buildOrderMessage(order: WhatsAppOrder): string {
   });
 
   const parts: string[] = [];
-  parts.push('طلب من موقع صيدلية النموذج');
+  parts.push('طلب من موقع Care Pharmacy');
   if (WHATSAPP_IS_DEMO) parts.push('(نموذج تجريبي، مش طلب حقيقي)');
   parts.push('');
   parts.push(...rows);
@@ -77,7 +77,7 @@ export function withOrderNumber(text: string, no: string): string {
 
 /** A plain enquiry, for a customer who has not built a cart yet. */
 export function buildEnquiryMessage(): string {
-  const parts = ['السلام عليكم، عايز أستفسر عن طلب من موقع صيدلية النموذج'];
+  const parts = ['السلام عليكم، عايز أستفسر عن طلب من موقع Care Pharmacy'];
   if (WHATSAPP_IS_DEMO) parts.push('(نموذج تجريبي)');
   return parts.join('\n');
 }
@@ -85,7 +85,7 @@ export function buildEnquiryMessage(): string {
 /** One product, so the pharmacy knows exactly what the customer is asking about. */
 export function buildProductMessage(product: { name: string; size?: string | null; price: number }): string {
   const size = product.size ? ` (${product.size})` : '';
-  const parts = ['السلام عليكم، عايز أطلب من موقع صيدلية النموذج'];
+  const parts = ['السلام عليكم، عايز أطلب من موقع Care Pharmacy'];
   if (WHATSAPP_IS_DEMO) parts.push('(نموذج تجريبي)');
   parts.push('');
   parts.push(`1 × ${product.name}${size} = ${money(product.price)}`);

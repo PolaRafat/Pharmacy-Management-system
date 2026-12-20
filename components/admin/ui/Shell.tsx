@@ -52,7 +52,7 @@ export function Shell({ staff, view, children }: { staff: Staff; view: string; c
       <div className="flex h-16 items-center gap-2.5 border-b border-line px-5">
         <span className="grid h-9 w-9 place-items-center rounded-control bg-brand-600 text-sm font-bold text-white">ص</span>
         <div>
-          <p className="text-sm font-bold leading-tight">صيدلية النموذج</p>
+          <p className="text-sm font-bold leading-tight">Care Pharmacy</p>
           <p className="text-[11px] text-black/50">لوحة الإدارة</p>
         </div>
       </div>

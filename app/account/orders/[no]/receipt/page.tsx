@@ -8,7 +8,7 @@ import { currentCustomer } from '@/lib/session';
 import { money } from '@/lib/storefront';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'فاتورة الطلب — صيدلية النموذج' };
+export const metadata: Metadata = { title: 'فاتورة الطلب — Care Pharmacy' };
 
 interface ReceiptRow {
   no: string; created_at: string; status: string; payment: string;
@@ -45,7 +45,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ no: st
         </div>
       </div>
       <div className="rounded-card border border-line p-5 print:border-0">
-        <p className="text-base font-bold">صيدلية النموذج</p>
+        <p className="text-base font-bold">Care Pharmacy</p>
         <p className="text-[11px] text-black/50">نموذج تجريبي، مش فاتورة حقيقية ومفيش دفع حقيقي.</p>
         <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs">
           <span>فاتورة الطلب <bdi dir="ltr" className="num">{order.no}</bdi></span>

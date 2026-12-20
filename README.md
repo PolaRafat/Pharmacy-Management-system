@@ -1,6 +1,6 @@
-# Pharmacy Management | Next.js
+# Care Pharmacy | Next.js pharmacy storefront and back office
 
-**بالعربي:** نموذج صيدلية بواجهة متجر عربية ولوحة إدارة. تقدر تجرب السلة والطلب، وتشوف المخزون بيتغيّر لما الطلب يتقبل. البيانات والطلبات والمدفوعات كلها تجريبية.
+**بالعربي:** Care Pharmacy، نموذج صيدلية بواجهة متجر عربية ولوحة إدارة. تقدر تجرب السلة والطلب، وتشوف المخزون بيتغيّر لما الطلب يتقبل. البيانات والطلبات والمدفوعات كلها تجريبية.
 
 [Storefront](https://pharmacy-next-ashy.vercel.app/) · [Staff sign-in](https://pharmacy-next-ashy.vercel.app/admin)
 

@@ -27,7 +27,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ no:
   );
   const money = (value: number) => `${value.toFixed(2)} EGP`;
   const lines = [
-    'صيدلية النموذج (نموذج تجريبي)',
+    'Care Pharmacy (نموذج تجريبي)',
     `فاتورة الطلب ${order.no}`,
     `${cairoDay(new Date(order.created_at))} - ${cairoTime(new Date(order.created_at))}`,
     '',

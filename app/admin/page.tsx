@@ -944,7 +944,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       <div className="mb-6 flex items-center gap-3">
         <span className="grid h-11 w-11 place-items-center rounded-card bg-brand-600 text-lg font-bold text-white">ص</span>
         <div>
-          <p className="text-base font-bold leading-tight">صيدلية النموذج</p>
+          <p className="text-base font-bold leading-tight">Care Pharmacy</p>
           <p className="text-xs text-black/50">لوحة الإدارة</p>
         </div>
       </div>
