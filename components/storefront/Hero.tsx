@@ -48,7 +48,7 @@ export function Hero({ products, categories, delivery, pharmacy }: { products: P
               <span><span className="num font-bold text-white">{rating.average.toFixed(1)}</span> من 5</span>
             </span>
             <span aria-hidden="true" className="hidden h-3.5 w-px bg-white/25 sm:block" />
-            <span>متوسط تقييم <span className="num font-bold text-white">{rating.rated}</span> صنف في الكتالوج</span>
+            <span>متوسط تقييم <span className="num font-bold text-white">{rating.rated}</span> صنف · بيانات تجريبية</span>
             <span aria-hidden="true" className="hidden h-3.5 w-px bg-white/25 sm:block" />
             <span><span className="num font-bold text-white">{inStock.length}</span> صنف متاح للطلب</span>
           </div>
