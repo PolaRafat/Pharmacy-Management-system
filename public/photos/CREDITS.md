@@ -16,7 +16,9 @@ reproduced here as demo catalogue imagery. Sources used, by product:
 - p3 Antinal, p8 Concor: lotusonline.com
 - p4 Motilium, p13 BabyJoy, p21 Omron: a SuperCommerce retailer
 - p5 Fucidin: eldawaelmasry.com
-- p6 Otrivin, p7 Augmentin, p14 NAN 2, p22 Accu-Chek: nahdionline.com
+- p6 Otrivin, p7 Augmentin: nahdionline.com
+- p14 NAN 2 Optipro 400 g: asmishop.com
+- p22 Accu-Chek Instant with 50 strips: pharmeasy.in
 - p9 Cetaphil: a Zid store
 - p10 Eucerin: eucerin.co.uk and retailers
 - p11 Bepanthen, p25 Orasel: UK, NZ and MM pharmacy retailers
@@ -24,7 +26,8 @@ reproduced here as demo catalogue imagery. Sources used, by product:
 - p15 Sudocrem: a Matjrah store
 - p16 Johnson's, p17 vitamin C: whites.sa
 - p19 omega 3: yaqootstoreye.com
-- p24 gauze: gomla.sa
+- p24 sterile gauze swabs: medononline.com
+- p25 Orasel sachets: viyahealth.com.kh
 
 Brand names, trade dress and packaging are the property of their manufacturers. These images are
 used to illustrate the products this demo catalogue lists; they are not a licence to sell those
