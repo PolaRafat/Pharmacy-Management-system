@@ -106,7 +106,7 @@ export function CartView({ products, rules }: { products: Product[]; rules: Deli
         {waOpen ? (
           <div className="mt-2 rounded-control border border-line bg-black/[0.02] p-3">
             <p className="text-[11px] leading-relaxed text-black/50">دي الرسالة بالظبط اللي هتتبعت. راجعها قبل ما تفتح واتساب.</p>
-            <pre data-testid="wa-message" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-black/75">{waText}</pre>
+            <pre data-testid="wa-message" className="mt-2 whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-black/75">{waText}</pre>
             <WhatsAppOrderButton text={waText} disabled={totals.belowMin} />
           </div>
         ) : null}
