@@ -26,13 +26,13 @@ const SQL = `
               where s.id = p.id and b.status = 'Active' and b.available_quantity > 0
            ) as in_stock,
            (
-             (select count(*) * 3 from unnest($1::text[]) t where lower(p.name_ar) like '%' || t || '%')
+             (select count(*) * 3 from unnest($1::text[]) t where p.name_ar ~* ('\\m' || t || '\\M'))
            + (select count(*) * 2 from unnest($1::text[]) t
-               where coalesce(lower(p.brand), '') like '%' || t || '%'
-                  or coalesce(lower(p.indications), '') like '%' || t || '%'
-                  or coalesce(lower(p.tags), '') like '%' || t || '%')
+               where coalesce(p.brand, '') ~* ('\\m' || t || '\\M')
+                  or coalesce(p.indications, '') ~* ('\\m' || t || '\\M')
+                  or coalesce(p.tags, '') ~* ('\\m' || t || '\\M'))
            + (select count(*) from unnest($1::text[]) t
-               where coalesce(lower(c.name_ar), '') like '%' || t || '%')
+               where coalesce(c.name_ar, '') ~* ('\\m' || t || '\\M'))
            ) as score
       from pharmacy.store_products p
       left join pharmacy.categories c on c.id = p.cat
