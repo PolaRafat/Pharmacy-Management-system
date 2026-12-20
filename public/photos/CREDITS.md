@@ -45,7 +45,7 @@ taken from a public retailer or brand listing in December 2026. Sources used, by
 - p29 فولتارين إيمولجيل ١٪ (جي إس كي, ١٠٠ جم): lotusonline.com
 - p30 بوسكوبان ١٠ مجم (بوهرنجر إنجلهايم, ٢٠ قرص): myaster.com
 - p31 فلاجيل ٥٠٠ مجم (سانوفي, ٢٠ قرص): lotusonline.com
-- p32 إيفاكلار ديو+ (لاروش بوزيه, ٤٠ مل): gomla.sa
+- p32 إيفاكلار ديو+ (لاروش بوزيه, ٤٠ مل): amanare-sa.com
 - p33 كريم سيرافي المرطب (سيرافي, ٣٤٠ جم): lotusonline.com
 - p34 بيوديرما سينسيبيو ماء (بيوديرما, ٥٠٠ مل): lotusonline.com
 - p35 نيوتروجينا هيدرو بوست (نيوتروجينا, ٥٠ مل): nasamata-sa.com
