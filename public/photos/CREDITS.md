@@ -67,8 +67,11 @@ taken from a public retailer or brand listing in December 2026. Sources used, by
 
 ## Other images
 
-- `hero-pharmacist.jpg` — AI-generated illustration for this demo (created for the project with
-  an image model, no real person depicted). It is not a photograph of this pharmacy's staff and
-  is not used as one: the storefront labels it "صورة توضيحية".
+- `hero-pharmacist.jpg` — a real stock photograph of a pharmacist at work, from Pexels, not a
+  generated image: photo 8657300 by cottonbro studio, https://www.pexels.com/photo/8657300/,
+  used under the Pexels License (free for commercial use, no attribution required),
+  https://www.pexels.com/license/. Original 2200x1467, resized to 2000 px wide for the hero.
+  It is not a photograph of this pharmacy's staff and is not presented as one: the storefront
+  labels it "صورة توضيحية".
 - `cat-*.jpg`, `hero.jpg` — placeholder demo imagery added with the original storefront build.
   Illustrative only, no licence claimed beyond use inside this demo.

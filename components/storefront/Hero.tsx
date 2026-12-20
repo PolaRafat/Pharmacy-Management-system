@@ -54,7 +54,7 @@ export function Hero({ products, categories, delivery, pharmacy }: { products: P
 
         <div className="relative">
           <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-forest-800 sm:aspect-[16/11] lg:aspect-[5/4]">
-            <Image src="/photos/hero-pharmacist.jpg" alt="صورة توضيحية لصيدلانية في صيدلية حديثة" fill priority sizes="(max-width: 1023px) 100vw, 46vw" className="object-cover object-[45%_18%]" />
+            <Image src="/photos/hero-pharmacist.jpg" alt="صورة توضيحية لصيدلانية في صيدلية" fill priority sizes="(max-width: 1023px) 100vw, 46vw" className="object-cover object-[62%_32%]" />
             <span className="absolute top-3 start-3 rounded-full bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur">صورة توضيحية</span>
           </div>
           {spotlight ? (
