@@ -4,6 +4,8 @@
 
 [Storefront](https://pharmacy-next-ashy.vercel.app/) · [Staff sign-in](https://pharmacy-next-ashy.vercel.app/admin)
 
+To look around the admin, press **دخول كمراجع (قراءة فقط)** on the sign-in screen, or use `reviewer@pharmacy.example` / `Review-Only-2026`. It is a real `Viewer` role: every screen opens, every write is refused with 403, and it cannot change its own password.
+
 ## What works
 
 - Arabic right-to-left catalogue with search, category filters, stock badges and a cart.
@@ -12,7 +14,7 @@
 - Stock is tracked per batch with an expiry date, and sold first-expired-first-out. A medicine's quantity is the sum of its batches, so the storefront, the POS and the reports all agree with the ledger.
 - Every stock change goes through one transactional inventory service and leaves a movement behind: POS sales, purchase receiving, order acceptance and cancellation, and manual counts. Each row keeps the quantity before and after, the reference, the staff member and the time. Stock cannot go negative, and the same sale, receipt or cancellation cannot be posted twice. The inventory view lists the history with filters and has an adjustment form that requires a reason.
 - Accepting an order locks the order and the affected inventory rows inside a transaction. Repeating the same status does not move stock again. Cancelling an accepted order returns exactly the quantities it took. POS sales lock and check inventory before recording an invoice.
-- A customer can send their order to the pharmacy on WhatsApp. From the cart or the checkout, the button opens WhatsApp with the whole order already typed: every item with its quantity and line price, the subtotal, delivery and the total, and the customer's name, phone, area and city when they signed in. Nothing is sent until the customer presses send in WhatsApp, and the site does not record a WhatsApp order: the pharmacy gets it as a message and answers there, so no order, stock movement or invoice is created. The number in `lib/whatsapp.ts` is a clearly labelled demo number (`0100 000 0000`); replace `WHATSAPP_NUMBER` and `WHATSAPP_DISPLAY` with the pharmacy's own line and set `WHATSAPP_IS_DEMO` to false before real use.
+- A customer can send their order to the pharmacy on WhatsApp, and the order is recorded before the message opens. The cart button re-prices the lines server-side, inserts the order with status `whatsapp` (its own queue in the admin, labelled "طلب واتساب", accepted like a new order so stock moves FEFO only when a pharmacist accepts it), and puts the order number on the first line of the message ("طلب رقم ORD-1021"). A guest is allowed: `orders.customer_id` is nullable and the name and phone are copied from the account only when someone is signed in. A client reference kept in the browser plus a unique index on `orders.client_ref` stops a double click from creating two orders. The number in `lib/whatsapp.ts` is a clearly labelled demo number (`0100 000 0000`); replace `WHATSAPP_NUMBER` and `WHATSAPP_DISPLAY` with the pharmacy's own line and set `WHATSAPP_IS_DEMO` to false before real use.
 - A customer can track an order: `/account` lists their orders and each one opens a detail page with a four-step timeline (وصلنا الطلب، بيتجهز، مع المندوب، اتسلّم), the expected delivery time, and the option to move the delivery time or cancel while the order is still new. Both actions are real: they update the order row in one transaction, write an activity line the admin sees, and cancelling is refused once the pharmacy has accepted the order (that is when stock moves). The page also has a printable receipt (`/account/orders/<no>/receipt`) with a plain-text download, and "اطلب نفس الطلب تاني" refills the cart from that order. `delivery_slot` on `pharmacy.orders` is migration 0007; an order without one falls back to the standard delivery window.
 - Product ratings are not shown: the demo catalogue has no reviews behind them, so the storefront shows no star rating and no review count anywhere rather than a number a visitor cannot check. The `rating` column stays in the database unused.
 
@@ -244,3 +246,5 @@ The unit tests cover delivery minimums, stock shortages, invalid status transiti
 | Storefront | Orders queue |
 | --- | --- |
 | ![Arabic storefront](docs/screenshots/storefront.png) | ![Staff order queue](docs/screenshots/orders.png) |
+
+Both were taken from the live deployment. The link preview image is `public/og.png` (1200x630), set through the Open Graph and Twitter tags in `app/layout.tsx`.

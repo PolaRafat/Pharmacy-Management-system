@@ -51,7 +51,11 @@ export function LoginForm() {
     <button className="btn-primary w-full" disabled={busy}>{busy ? 'جاري الدخول…' : 'دخول'}</button>
     <div className="rounded-control border border-dashed border-line bg-black/[0.02] p-3 text-center">
       <button type="button" className="btn-secondary w-full" disabled={busy} onClick={() => void signInAsReviewer()} data-testid="reviewer-login">دخول كمراجع (قراءة فقط)</button>
-      <p className="mt-2 text-[11px] leading-relaxed text-black/50">حساب منشور للمعاينة: <bdi dir="ltr">{REVIEWER_EMAIL}</bdi> / <bdi dir="ltr">{REVIEWER_PASSWORD}</bdi>. يشوف كل الشاشات ومش بيقدر يغيّر أي بيانات.</p>
+      <p className="mt-2 text-[11px] leading-relaxed text-black/50">حساب منشور للمعاينة، يشوف كل الشاشات ومش بيقدر يغيّر أي بيانات.</p>
+      <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] text-black/60">
+        <bdi dir="ltr" className="whitespace-nowrap rounded bg-black/[0.05] px-1.5 py-0.5">{REVIEWER_EMAIL}</bdi>
+        <bdi dir="ltr" className="whitespace-nowrap rounded bg-black/[0.05] px-1.5 py-0.5">{REVIEWER_PASSWORD}</bdi>
+      </p>
     </div>
   </form>;
 }
