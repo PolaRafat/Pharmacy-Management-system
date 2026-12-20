@@ -45,8 +45,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         </nav>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-10">
-          <div className="relative aspect-square overflow-hidden rounded-[5px] border border-[#ececec] bg-[#f8f8f8]">
-            <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill priority sizes="(max-width: 1023px) 100vw, 45vw" className="object-cover" />
+          <div className="relative aspect-square overflow-hidden rounded-[5px] border border-[#ececec] bg-white">
+            <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill priority sizes="(max-width: 1023px) 100vw, 45vw" className="object-contain p-8" />
           </div>
           <div>
             <div className="flex items-center gap-2">

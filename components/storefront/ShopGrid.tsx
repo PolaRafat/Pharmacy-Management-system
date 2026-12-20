@@ -174,7 +174,7 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
             {visible.map((product) => (
               <li key={product.id} className="flex gap-3 rounded-card border border-line bg-white p-3" data-testid="list-item" data-price={product.price}>
                 <Link href={`/product/${product.id}`} className="relative size-24 shrink-0 overflow-hidden rounded-control bg-brand-50 sm:size-28">
-                  <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill sizes="120px" className="object-cover" />
+                  <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill sizes="120px" className="object-contain p-2" />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
                   <Link href={`/product/${product.id}`} className="text-sm font-bold hover:text-leaf-700">{product.name_ar}</Link>

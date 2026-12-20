@@ -13,8 +13,8 @@ export function ProductCard({ product, compact = false }: { product: Product; co
   const inCart = items[product.id] ?? 0;
   return (
     <article className="sf-card group flex flex-col overflow-hidden">
-      <Link href={`/product/${product.id}`} className="relative block aspect-square bg-[#f8f8f8]">
-        <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw" className="object-cover" />
+      <Link href={`/product/${product.id}`} className="relative block aspect-square bg-white">
+        <Image src={`/photos/${product.id}.jpg`} alt={product.name_ar} fill sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw" className="object-contain p-3" />
         {!product.inStock ? (
           <span className="absolute top-2 start-2 rounded-[3px] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-danger-700">خلص</span>
         ) : null}
