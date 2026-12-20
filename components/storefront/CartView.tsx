@@ -35,7 +35,7 @@ export function CartView({ products, rules }: { products: Product[]; rules: Deli
         <ul className="divide-y divide-line">
           {totals.lines.map((line) => (
             <li key={line.product.id} className="flex gap-3 p-3 sm:p-4">
-              <Link href={`/product/${line.product.id}`} className="relative size-20 shrink-0 overflow-hidden rounded-control bg-brand-50 sm:size-24">
+              <Link href={`/product/${line.product.id}`} className="relative size-20 shrink-0 overflow-hidden rounded-control border border-line bg-white sm:size-24">
                 <Image src={`/photos/${line.product.id}.jpg`} alt={line.product.name_ar} fill sizes="96px" className="object-contain p-1" />
               </Link>
               <div className="flex min-w-0 flex-1 flex-col">
