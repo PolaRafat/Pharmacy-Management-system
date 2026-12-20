@@ -165,6 +165,7 @@ create table pharmacy.orders (
   payment text default 'cod'::text not null,
   status text default 'new'::text not null,
   delivery_slot timestamp with time zone,
+  client_ref text,
   stock_moved boolean default false not null,
   created_at timestamp with time zone default now() not null,
   updated_at timestamp with time zone default now() not null

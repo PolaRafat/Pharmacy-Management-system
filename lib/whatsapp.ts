@@ -70,6 +70,11 @@ export function buildOrderMessage(order: WhatsAppOrder): string {
   return parts.join('\n');
 }
 
+/** Puts the recorded order number at the very start of the message the pharmacy reads. */
+export function withOrderNumber(text: string, no: string): string {
+  return `طلب رقم ${no}\n${text}`;
+}
+
 /** A plain enquiry, for a customer who has not built a cart yet. */
 export function buildEnquiryMessage(): string {
   const parts = ['السلام عليكم، عايز أستفسر عن طلب من موقع صيدلية النموذج'];

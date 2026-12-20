@@ -69,9 +69,9 @@ export function stockNeeds(items: { medicine_id: string | null; qty: number }[])
     .sort((a, b) => a.medicineId.localeCompare(b.medicineId));
 }
 
-export type OrderStatus = 'new' | 'preparing' | 'out' | 'delivered' | 'cancelled';
+export type OrderStatus = 'new' | 'whatsapp' | 'preparing' | 'out' | 'delivered' | 'cancelled';
 
-export const ORDER_STATUSES: OrderStatus[] = ['new', 'preparing', 'out', 'delivered', 'cancelled'];
+export const ORDER_STATUSES: OrderStatus[] = ['new', 'whatsapp', 'preparing', 'out', 'delivered', 'cancelled'];
 
 export interface TransitionPlan {
   moveStock: boolean;
@@ -86,7 +86,7 @@ export function planTransition(
   stockMoved: boolean,
 ): TransitionPlan {
   if (from === to) return { moveStock: false, restoreStock: false, allowed: true };
-  const next: Partial<Record<OrderStatus, OrderStatus>> = { new: 'preparing', preparing: 'out', out: 'delivered' };
+  const next: Partial<Record<OrderStatus, OrderStatus>> = { new: 'preparing', whatsapp: 'preparing', preparing: 'out', out: 'delivered' };
   if (!next[from] || (to !== next[from] && to !== 'cancelled')) return { moveStock: false, restoreStock: false, allowed: false };
   if (to === 'preparing' && !stockMoved) return { moveStock: true, restoreStock: false, allowed: true };
   if (to === 'cancelled' && stockMoved) return { moveStock: false, restoreStock: true, allowed: true };

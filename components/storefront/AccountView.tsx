@@ -7,7 +7,7 @@ import { money } from '@/components/storefront/ProductCard';
 interface Customer { id: string; name: string | null; phone: string | null }
 interface OrderSummary { no: string; total: number; status: string; created_at: string; lines: number }
 
-const STATUS_AR: Record<string, string> = { new: 'جديد', preparing: 'بيتجهز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى' };
+const STATUS_AR: Record<string, string> = { whatsapp: 'طلب واتساب', new: 'جديد', preparing: 'بيتجهز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى' };
 
 export function AccountView() {
   const [customer, setCustomer] = useState<Customer | null>(null);

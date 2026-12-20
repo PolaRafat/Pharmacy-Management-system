@@ -27,7 +27,7 @@ export async function listOrders(status: string = 'all'): Promise<QueueOrder[]> 
       to_char(o.delivery_slot at time zone 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') as delivery_slot,
       count(i.id)::int as lines
     from pharmacy.orders o left join pharmacy.order_items i on i.order_id = o.id
-    where ($1 = 'all' or o.status = $1 or ($1 = 'open' and o.status in ('new','preparing','out')))
+    where ($1 = 'all' or o.status = $1 or ($1 = 'open' and o.status in ('new','whatsapp','preparing','out')))
     group by o.id order by o.created_at desc limit 100`, [status]);
   return rows.map((row) => ({ ...row, phone: row.phone ? maskPhone(row.phone) : null,
     customer_name: /^(Customer|عميل)\s*[0-9٠-٩]{1,3}$/i.test(row.customer_name ?? '') ? row.customer_name : 'Demo customer' }));

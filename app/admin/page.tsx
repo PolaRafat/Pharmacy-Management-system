@@ -45,7 +45,7 @@ const LEDGER_LABELS: Record<string, string> = {
 };
 const refundStates: Record<string, string> = { Pending: 'معلّق', Completed: 'تم', Failed: 'فشل', Cancelled: 'ملغي' };
 const dispositionStates: Record<string, string> = { resellable: 'رجع للمخزون', damaged: 'تالف', expired: 'منتهي', quarantined: 'حجر' };
-const states: Record<string, string> = { new: 'جديد', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة', Paid: 'مدفوعة', Unpaid: 'غير مدفوعة (آجل)', Refunded: 'مرتجعة', Pending: 'قيد الانتظار', 'Partially received': 'استلام جزئي', Received: 'اتستلم' };
+const states: Record<string, string> = { new: 'جديد', whatsapp: 'طلب واتساب', preparing: 'بيتجهّز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى', cod: 'كاش', wallet: 'محفظة', Paid: 'مدفوعة', Unpaid: 'غير مدفوعة (آجل)', Refunded: 'مرتجعة', Pending: 'قيد الانتظار', 'Partially received': 'استلام جزئي', Received: 'اتستلم' };
 const receivable = new Set(['Pending', 'Partially received']);
 const demoCustomerName = (value: string) => /^(Customer|عميل)\s*[0-9٠-٩]{1,3}$/i.test(value) ? value : 'عميل تجريبي';
 const TODAY = "(now() at time zone 'Africa/Cairo')::date";

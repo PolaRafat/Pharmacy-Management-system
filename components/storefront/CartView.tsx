@@ -111,7 +111,7 @@ export function CartView({ products, rules }: { products: Product[]; rules: Deli
           <div className="mt-2 rounded-control border border-line bg-black/[0.02] p-3">
             <p className="text-[11px] leading-relaxed text-black/50">دي الرسالة بالظبط اللي هتتبعت. راجعها قبل ما تفتح واتساب.</p>
             <pre data-testid="wa-message" className="mt-2 whitespace-pre-wrap break-words text-[11.5px] leading-relaxed text-black/75">{waText}</pre>
-            <WhatsAppOrderButton text={waText} disabled={totals.belowMin} />
+            <WhatsAppOrderButton text={waText} items={totals.lines.map((line) => ({ id: line.product.id, qty: line.qty }))} disabled={totals.belowMin} />
           </div>
         ) : null}
         <Link href="/shop" className="mt-2 block text-center text-xs font-semibold text-brand-800 hover:underline">كمّل تسوق</Link>

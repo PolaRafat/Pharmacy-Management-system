@@ -22,7 +22,7 @@ interface TrackOrder {
 
 interface TrackItem { product_id?: string | null; name: string; price: number; qty: number; line_total: number }
 
-const STATUS_AR: Record<string, string> = { new: 'جديد', preparing: 'بيتجهز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى' };
+const STATUS_AR: Record<string, string> = { whatsapp: 'طلب واتساب', new: 'جديد', preparing: 'بيتجهز', out: 'مع المندوب', delivered: 'اتسلّم', cancelled: 'اتلغى' };
 
 export function OrderTracking({ order: initial, items, rules }: { order: TrackOrder; items: TrackItem[]; rules: DeliveryRules }) {
   const [order, setOrder] = useState(initial);

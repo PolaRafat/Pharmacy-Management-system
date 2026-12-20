@@ -48,6 +48,7 @@ export function LogoutButton() {
 
 const next: Partial<Record<OrderStatus, { status: OrderStatus; label: string }>> = {
   new: { status: 'preparing', label: 'اقبل الطلب' },
+  whatsapp: { status: 'preparing', label: 'اقبل الطلب' },
   preparing: { status: 'out', label: 'خارج للتوصيل' },
   out: { status: 'delivered', label: 'تم التسليم' },
 };

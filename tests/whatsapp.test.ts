@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildEnquiryMessage, buildOrderMessage, buildProductMessage, whatsappUrl, WHATSAPP_NUMBER } from '../lib/whatsapp.ts';
+import { buildEnquiryMessage, buildOrderMessage, buildProductMessage, whatsappUrl, withOrderNumber, WHATSAPP_NUMBER } from '../lib/whatsapp.ts';
 
 const order = {
   lines: [
@@ -55,4 +55,10 @@ test('the enquiry message works with an empty cart and stays short', () => {
 test('a product message names the product, its size and its price', () => {
   const text = buildProductMessage({ name: 'زيرتك ١٠ مجم', size: '١٠ أقراص', price: 55 });
   assert.match(text, /1 × زيرتك ١٠ مجم \(١٠ أقراص\) = 55 ج\.م/);
+});
+
+test('the recorded order number leads the message', () => {
+  const text = withOrderNumber(buildOrderMessage(order), 'ORD-1042');
+  assert.equal(text.split('\n')[0], 'طلب رقم ORD-1042');
+  assert.match(text, /2 × بنادول اكسترا/);
 });

@@ -37,3 +37,13 @@ test('cart merges quantities and rejects fractional, empty or out-of-range quant
   assert.equal(parseCart([{ id: 'p1', qty: 900 }, { id: 'p1', qty: 100 }]), null);
   assert.equal(parseCart([null]), null);
 });
+
+test('a whatsapp order is accepted like a new one and moves stock once', () => {
+  const accept = planTransition('whatsapp', 'preparing', false);
+  assert.equal(accept.allowed, true);
+  assert.equal(accept.moveStock, true);
+  assert.equal(planTransition('whatsapp', 'preparing', true).moveStock, false);
+  assert.equal(planTransition('whatsapp', 'delivered', false).allowed, false);
+  assert.equal(planTransition('whatsapp', 'cancelled', false).allowed, true);
+  assert.equal(planTransition('whatsapp', 'cancelled', true).restoreStock, true);
+});
