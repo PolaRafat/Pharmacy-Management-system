@@ -8,7 +8,7 @@ import { currentCustomer } from '@/lib/session';
 import { money } from '@/lib/storefront';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'فاتورة الطلب — Care Pharmacy' };
+export const metadata: Metadata = { title: 'فاتورة الطلب' };
 
 interface ReceiptRow {
   no: string; created_at: string; status: string; payment: string;

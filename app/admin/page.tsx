@@ -33,7 +33,7 @@ import { maskPhone, DEMO_ADDRESS } from '@/lib/phone';
 import { can, type StaffUser } from '@/lib/roles';
 import { currentStaff } from '@/lib/session';
 
-export const metadata: Metadata = { title: 'لوحة إدارة الصيدلية', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'لوحة الإدارة', robots: { index: false, follow: false } };
 const views = { dashboard: 'نظرة عامة', orders: 'الطلبات', inventory: 'المخزون', batches: 'الدفعات', expiry: 'الصلاحية', pos: 'نقطة البيع', customers: 'العملاء', suppliers: 'الموردين', 'supplier-review': 'مراجعة أرصدة الموردين', purchases: 'المشتريات', 'supplier-returns': 'مرتجعات الموردين', returns: 'المرتجعات', refunds: 'الاستردادات', reconcile: 'المطابقة', sales: 'المبيعات', reports: 'التقارير', staff: 'الموظفين', settings: 'الإعدادات', account: 'بيانات الدخول' } as const;
 type View = keyof typeof views;
 const LEDGER_LABELS: Record<string, string> = {

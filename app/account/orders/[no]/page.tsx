@@ -13,7 +13,7 @@ import type { OrderItemRow } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = { title: 'تفاصيل الطلب — Care Pharmacy' };
+export const metadata: Metadata = { title: 'تفاصيل الطلب' };
 
 interface TrackRow {
   id: string; no: string; status: string; stock_moved: boolean; created_at: string;

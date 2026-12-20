@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const products = await listProducts();
   const product = products.find((row) => row.id === id);
-  return { title: product ? `${product.name_ar} — Care Pharmacy` : 'المنتج غير موجود' };
+  return { title: product ? product.name_ar : 'المنتج غير موجود' };
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {

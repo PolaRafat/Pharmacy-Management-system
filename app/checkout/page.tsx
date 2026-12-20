@@ -7,7 +7,7 @@ import { getPharmacySettings, listCategories, listProducts } from '@/lib/queries
 import { navCategories } from '@/lib/storefront';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'إتمام الطلب — Care Pharmacy' };
+export const metadata: Metadata = { title: 'إتمام الطلب' };
 
 export default async function CheckoutPage() {
   const [products, categories, pharmacy] = await Promise.all([listProducts(), listCategories(), getPharmacySettings()]);
