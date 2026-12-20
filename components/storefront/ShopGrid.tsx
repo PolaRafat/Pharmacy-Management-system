@@ -182,7 +182,9 @@ export function ShopGrid({ products, categories }: { products: Product[]; catego
                   <div className="mt-1"><Stars rating={product.rating} count={product.ratingCount} /></div>
                   <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-black/45">{product.tags ?? ''}</p>
                   <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                    <Price price={product.price} compareAt={product.compareAt} />
+                    <div className="min-w-0 flex-1">
+                      <Price price={product.price} compareAt={product.compareAt} />
+                    </div>
                     {product.inStock
                       ? <button type="button" className="rounded-full bg-leaf-500 px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-leaf-600" onClick={() => add(product.id)}>أضف للسلة</button>
                       : <span className="text-[11px] font-semibold text-black/40">غير متاح</span>}

@@ -20,7 +20,7 @@ export function Stars({ rating, count, size = 12, showNumber = false }: { rating
 export function Price({ price, compareAt, size = 'sm' }: { price: number; compareAt: number | null; size?: 'sm' | 'lg' }) {
   const struck = compareAt !== null && compareAt > price;
   return (
-    <span className="flex items-baseline gap-1.5">
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0">
       <span className={`num font-bold ${size === 'lg' ? 'text-[26px]' : 'text-[13.5px]'}`}>{money(price)}</span>
       {struck ? <span className="num text-[11.5px] font-normal text-black/35 line-through">{money(compareAt)}</span> : null}
     </span>

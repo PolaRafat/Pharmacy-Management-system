@@ -24,7 +24,9 @@ export function ProductCard({ product, compact = false }: { product: Product; co
         <Link href={`/product/${product.id}`} className="mt-1.5 text-[13px] font-bold leading-snug hover:text-leaf-700">{product.name_ar}</Link>
         {!compact ? <p className="mt-0.5 text-[11px] text-black/45">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}</p> : null}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
-          <Price price={product.price} compareAt={product.compareAt} />
+          <div className="min-w-0 flex-1">
+            <Price price={product.price} compareAt={product.compareAt} />
+          </div>
           {product.inStock ? (
             <button type="button" className="sf-btn-cart relative" onClick={() => add(product.id)} aria-label={`أضف ${product.name_ar} للسلة`}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.2a2 2 0 0 0 2-1.6L21 8H7" /><circle cx="10.5" cy="20" r="1.2" /><circle cx="18" cy="20" r="1.2" /></svg>
