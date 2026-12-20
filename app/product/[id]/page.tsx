@@ -66,7 +66,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
             <div className="mt-5">
               <AddToCart id={product.id} inStock={product.inStock} />
-              <WhatsAppOrderButton text={buildProductMessage({ name: product.name_ar, size: product.size, price: product.price })} />
+              <WhatsAppOrderButton variant="outline" text={buildProductMessage({ name: product.name_ar, size: product.size, price: product.price })} />
             </div>
 
             {product.tags ? (

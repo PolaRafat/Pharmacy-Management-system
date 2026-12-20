@@ -6,7 +6,7 @@ import { whatsappUrl, WHATSAPP_DISPLAY, WHATSAPP_IS_DEMO } from '@/lib/whatsapp'
  * Opens WhatsApp with the whole order typed into the message box. Nothing is sent
  * until the customer presses send in WhatsApp, and nothing is recorded on the site.
  */
-export function WhatsAppOrderButton({ text, disabled = false }: { text: string; disabled?: boolean }) {
+export function WhatsAppOrderButton({ text, disabled = false, variant = 'solid' }: { text: string; disabled?: boolean; variant?: 'solid' | 'outline' }) {
   const href = whatsappUrl(text);
   return (
     <div className="mt-2">
@@ -19,7 +19,9 @@ export function WhatsAppOrderButton({ text, disabled = false }: { text: string; 
         className={`flex w-full items-center justify-center gap-2 rounded-control border px-4 py-2.5 text-sm font-semibold transition ${
           disabled
             ? 'pointer-events-none border-line bg-black/5 text-black/35'
-            : 'border-[#25d366] bg-[#25d366] text-white hover:bg-[#1ebe5b]'
+            : variant === 'outline'
+              ? 'border-[#25d366] bg-white text-[#128c4a] hover:bg-[#25d366]/10'
+              : 'border-[#25d366] bg-[#25d366] text-white hover:bg-[#1ebe5b]'
         }`}
       >
         <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
