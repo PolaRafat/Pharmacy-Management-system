@@ -1,6 +1,6 @@
 import { SAFE_REPLY, type AssistantProvider, type AssistantReply } from './types';
 
-const MODEL = process.env.GEMINI_MODEL ?? 'gemini-2.0-flash';
+const MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 const SYSTEM = `أنت مساعد متجر صيدلية Care Pharmacy، بتكلم العميل بالمصري.
@@ -48,7 +48,7 @@ export function geminiProvider(apiKey: string): AssistantProvider {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM }] },
           contents,
-          generationConfig: { temperature: 0.3, maxOutputTokens: 300, responseMimeType: 'application/json' },
+          generationConfig: { temperature: 0.3, maxOutputTokens: 300, responseMimeType: 'application/json', thinkingConfig: { thinkingBudget: 0 } },
         }),
       });
       if (!response.ok) throw new Error(`gemini ${response.status}`);
