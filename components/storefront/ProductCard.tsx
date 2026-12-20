@@ -25,7 +25,7 @@ export function ProductCard({ product, compact = false }: { product: Product; co
         {!compact ? <p className="mt-0.5 text-[11px] text-black/45">{product.brand ?? 'بدون ماركة'}{product.size ? ` · ${product.size}` : ''}</p> : null}
         <div className="mt-auto flex items-center justify-between gap-2 pt-2.5">
           <div className="min-w-0 flex-1">
-            <Price price={product.price} compareAt={product.compareAt} />
+            <Price price={product.price} compareAt={product.compareAt} stacked />
           </div>
           {product.inStock ? (
             <button type="button" className="sf-btn-cart relative" onClick={() => add(product.id)} aria-label={`أضف ${product.name_ar} للسلة`}>
