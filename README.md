@@ -216,6 +216,14 @@ set -a; . ./.env.local; set +a
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/schema.sql -f db/seed.sql
 ```
 
+`db/seed.sql` is the synthetic admin fixture. The shop itself is restored by `db/storefront_catalog.sql`: the 25 demo storefront products with their brand names, sizes, prices, ratings and packshot references, the 18 medicines behind them, and one opening batch and stock movement each, so a rebuilt database shows the same catalogue as the live demo.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/storefront_catalog.sql
+```
+
+Product photos ship in the repo at `public/photos/p1.jpg` … `p25.jpg`, so nothing is downloaded. The file is safe to re-run: it resets the catalogue's presentation fields and never touches stock that already exists.
+
 To try `/admin`, set a new local-only `DEMO_STAFF_PASSWORD` in your shell and run `node db/create-demo-staff.mjs`. Sign in as `local-demo@example.test` with that password. The helper won't run against a remote database. The seed is synthetic; do not run it against the live demo.
 
 ```sh
